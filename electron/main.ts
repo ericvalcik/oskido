@@ -13,7 +13,6 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { setupAutoUpdater } from "./updater";
 import { buildApplicationMenu } from "./menu";
-import { registerChatNotificationIpcHandlers } from "./chat-notifications";
 
 const DEFAULT_APP_URL = "https://os.ryo.lu";
 const APP_URL = process.env.RYOS_ELECTRON_URL?.trim() || DEFAULT_APP_URL;
@@ -522,22 +521,6 @@ function registerIpcHandlers(): void {
       return { canceled: false, filePath: result.filePath };
     }
   );
-
-  registerChatNotificationIpcHandlers({
-    ipcMain,
-    session: session.defaultSession,
-    getMainWindow: () => mainWindow,
-    isTrustedWebContents,
-    isAllowedAppUrl: isInAppNavigation,
-    isMainWindowForeground,
-    focusMainWindow,
-    showNotification: (options, onClick) => {
-      if (!canShowNativeNotifications()) {
-        return false;
-      }
-      return showRetainedNativeNotification(options, onClick);
-    },
-  });
 }
 
 function configureAppMetadata(): void {

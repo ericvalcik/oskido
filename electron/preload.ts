@@ -32,43 +32,6 @@ contextBridge.exposeInMainWorld("ryosDesktop", {
       "ryos-desktop:show-notification",
       options
     ) as Promise<unknown>,
-  configureChatNotifications: (config: unknown, state: unknown) =>
-    ipcRenderer.invoke(
-      "ryos-desktop:chat-notifications-configure",
-      config,
-      state
-    ) as Promise<unknown>,
-  updateChatNotificationState: (state: unknown) =>
-    ipcRenderer.invoke(
-      "ryos-desktop:chat-notifications-update-state",
-      state
-    ) as Promise<unknown>,
-  stopChatNotifications: () =>
-    ipcRenderer.invoke("ryos-desktop:chat-notifications-stop") as Promise<void>,
-  onChatNotificationEvent: (callback: (eventPayload: unknown) => void) => {
-    const listener = (_event: IpcRendererEvent, eventPayload: unknown) => {
-      callback(eventPayload);
-    };
-    ipcRenderer.on("ryos-desktop:chat-notification-event", listener);
-    return () => {
-      ipcRenderer.removeListener(
-        "ryos-desktop:chat-notification-event",
-        listener
-      );
-    };
-  },
-  onChatNotificationStatus: (callback: (status: unknown) => void) => {
-    const listener = (_event: IpcRendererEvent, status: unknown) => {
-      callback(status);
-    };
-    ipcRenderer.on("ryos-desktop:chat-notification-status", listener);
-    return () => {
-      ipcRenderer.removeListener(
-        "ryos-desktop:chat-notification-status",
-        listener
-      );
-    };
-  },
   onOpenChatRoomFromNotification: (
     callback: (roomId: string | null) => void
   ) => {
