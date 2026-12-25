@@ -1,14 +1,11 @@
 import { FileItem as DisplayFileItem } from "../components/FileList";
-import { STORES } from "@/utils/indexedDB";
-import { type CloudSyncDeletionBucket } from "@/stores/useCloudSyncStore";
+import type { FileSystemItem } from "@/stores/useFilesStore";
 
 // Type for items displayed in the UI (might include contentUrl)
 export interface ExtendedDisplayFileItem
   extends Omit<DisplayFileItem, "content"> {
   content?: string | Blob; // Keep content for passing to apps
   contentUrl?: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  data?: any; // Add optional data field for virtual files
   originalPath?: string; // For trash items
   deletedAt?: number; // For trash items
   status?: "active" | "trashed"; // Include status for potential UI differences
@@ -21,24 +18,19 @@ export const getParentPath = (path: string): string => {
   return `/${parts.slice(0, -1).join("/")}`;
 };
 
-export const getFinderAnalyticsPathInfo = (path: string, type?: string) => {
-  const parts = path.split("/").filter(Boolean);
-  const fileName = parts[parts.length - 1] || "";
-  const extMatch = fileName.match(/\.([a-z0-9]+)$/i);
-  return {
-    topLevel: parts[0] || "root",
-    fileType: type || extMatch?.[1]?.toLowerCase() || "unknown",
-    isRoot: parts.length === 0,
-  };
-};
-
-export const getFinderSizeBucket = (sizeBytes: number): string => {
-  if (sizeBytes <= 0) return "empty";
-  if (sizeBytes < 10 * 1024) return "<10kb";
-  if (sizeBytes < 100 * 1024) return "10-100kb";
-  if (sizeBytes < 1024 * 1024) return "100kb-1mb";
-  return "1mb+";
-};
+/** The folder itself if it is still there, otherwise its nearest existing parent. */
+export function findExistingFolder(
+  path: string,
+  items: Record<string, FileSystemItem>
+): string {
+  let folder = path;
+  while (folder !== "/") {
+    const item = items[folder];
+    if (item?.isDirectory && item.status === "active") return folder;
+    folder = getParentPath(folder);
+  }
+  return folder;
+}
 
 export const arePathArraysEqual = (
   first: readonly string[],
@@ -47,65 +39,31 @@ export const arePathArraysEqual = (
   first.length === second.length &&
   first.every((path, index) => path === second[index]);
 
-export const DEFAULT_FILE_PATHS = new Set([
-  "/Documents/README.md",
-  "/Documents/Quick Tips.md",
-  "/Books/Meditations - Marcus Aurelius.epub",
-  "/Images/steve-jobs.png",
-  "/Images/susan-kare.png",
+const SYSTEM_FOLDERS = new Set([
+  "/",
+  "/Applications",
+  "/Desktop",
+  "/Documents",
+  "/Downloads",
+  "/Images",
+  "/Trash",
 ]);
 
-export const BOOK_FILE_ICON_PATH = "/icons/default/books.png";
-
-export function isEpubFile(fileName: string, type?: string): boolean {
+/** Whether the visitor may rename an item or move it to the Trash. */
+export function canChangeItem(item: { path: string; status?: string }): boolean {
   return (
-    fileName.toLowerCase().endsWith(".epub") ||
-    type === "epub" ||
-    type === "application/epub+zip"
+    item.status !== "trashed" &&
+    !SYSTEM_FOLDERS.has(item.path) &&
+    !item.path.startsWith("/Applications/")
   );
 }
 
-export const getCloudSyncDomainForContentStore = (
-  storeName: string
-):
-  | "files-metadata"
-  | "files-images"
-  | "files-books"
-  | "files-trash"
-  | "files-applets"
-  | null => {
-  switch (storeName) {
-    case STORES.DOCUMENTS:
-      return "files-metadata";
-    case STORES.IMAGES:
-      return "files-images";
-    case STORES.BOOKS:
-      return "files-books";
-    case STORES.TRASH:
-      return "files-trash";
-    case STORES.APPLETS:
-      return "files-applets";
-    default:
-      return null;
-  }
-};
-
-export const getCloudSyncDeletionBucketForContentStore = (
-  storeName: string
-): CloudSyncDeletionBucket | null => {
-  switch (storeName) {
-    case STORES.IMAGES:
-      return "fileImageKeys";
-    case STORES.BOOKS:
-      return "fileBookKeys";
-    case STORES.TRASH:
-      return "fileTrashKeys";
-    case STORES.APPLETS:
-      return "fileAppletKeys";
-    default:
-      return null;
-  }
-};
+export const DEFAULT_FILE_PATHS = new Set([
+  "/Documents/README.md",
+  "/Documents/Quick Tips.md",
+  "/Images/steve-jobs.png",
+  "/Images/susan-kare.png",
+]);
 
 // --- Helper Functions --- //
 
@@ -130,6 +88,10 @@ export function getFileTypeFromExtension(fileName: string): string {
       return ext;
     case "bmp":
       return ext;
+    case "svg":
+      return ext;
+    case "avif":
+      return ext;
     case "html":
     case "htm":
       return "html";
@@ -139,4 +101,3 @@ export function getFileTypeFromExtension(fileName: string): string {
       return "unknown";
   }
 }
-

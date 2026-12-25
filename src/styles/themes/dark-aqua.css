@@ -1,16 +1,14 @@
 /* ============================================================================
  * Dark mode — Mac OS X (Aqua)
  *
- * Controlled by `data-os-color-scheme="dark"` on `<html>`, which is only set by
- * `useThemeStore` when the active theme advertises `supportsDarkMode = true`.
- * This block redefines the per-theme `--os-*` tokens for dark and adds
+ * Controlled by `data-os-color-scheme="dark"` on `<html>`, set by
+ * `useThemeStore`. This block redefines the `--os-*` tokens for dark and adds
  * structural overrides for chrome that bakes in light-mode hues (menubar gloss,
  * brushed metal, drawer panels, traffic lights, spotlight pinstripe, etc.).
  *
  * Light tokens stay the canonical defaults. Anything new should layer on top
  * here using `[data-os-color-scheme="dark"]` so removing the attribute is a
- * complete revert. Other themes are NOT yet covered — see
- * `docs/3.3.1-theme-architecture.md`.
+ * complete revert.
  * ============================================================================ */
 
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"] {
@@ -67,10 +65,6 @@
   --os-color-input-focus-border: rgba(95, 152, 247, 0.7);
   --os-color-input-focus-ring: rgba(95, 152, 247, 0.3);
 
-  /* List surfaces — slightly lifted off the input bg so alternating
-     rows still read against the dark surface. */
-  --os-color-list-row-alt-bg: rgba(255, 255, 255, 0.05);
-
   /* Sidebar / separators */
   --os-color-separator: rgba(255, 255, 255, 0.14);
   --os-color-sidebar-border: rgba(255, 255, 255, 0.22);
@@ -105,11 +99,6 @@
     rgba(255, 255, 255, 0.04) 70%,
     rgba(0, 0, 0, 0.18) 100%
   );
-
-  /* Traffic-light glyph color — dimmer arrows on darker buttons */
-  --os-color-traffic-light-close: #2a0606;
-  --os-color-traffic-light-minimize: #3a2a08;
-  --os-color-traffic-light-maximize: #062c0e;
 }
 
 /* Background-window selection in dark mode (keeps inactive windows muted but legible) */
@@ -182,38 +171,6 @@
   text-shadow: inherit !important;
 }
 
-/* Side drawer (AppDrawer / TV drawer) reuses the brushed-metal stack */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .os-drawer-metal {
-  border: 0.5px solid rgba(0, 0, 0, 0.85) !important;
-  box-shadow:
-    0 8px 22px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .os-drawer-metal::before {
-  filter: contrast(0.9) brightness(0.35) saturate(0.4);
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .os-drawer-metal::after {
-  box-shadow:
-    inset 0 2px 2px rgba(255, 255, 255, 0.16),
-    inset 0 8px 12px rgba(255, 255, 255, 0.03),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
-    inset 1px 0 0 rgba(255, 255, 255, 0.05),
-    inset -1px 0 0 rgba(255, 255, 255, 0.05);
-}
-
-/* Recessed list well inside the drawer — match the dark window surface */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .os-drawer-list-well {
-  background: #1f1f22;
-  border: 1px solid rgba(0, 0, 0, 0.7);
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.55),
-    inset 0 0 1px rgba(0, 0, 0, 0.4),
-    0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
 /* Spotlight pinstripe panel uses --os-pinstripe-window which we've already
    redefined above; ensure the panel's input/text stay light-on-dark. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"] .spotlight-panel {
@@ -257,7 +214,7 @@
    (`rgba(160,160,160) → rgba(255,255,255)`) into CSS. In dark mode those
    render as bright pills sitting on top of the dark window chrome. Swap
    them for a darker translucent gradient — same dark-glass aesthetic the
-   karaoke fullscreen toolbar segments use (`rgba(60,60,60,0.6) →
+   dark toolbar segments use (`rgba(60,60,60,0.6) →
    rgba(30,30,30,0.5)`) — so dropdown toggles and secondary buttons look
    like graphite chips instead of bright slabs.
 
@@ -269,7 +226,7 @@
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"] .os-btn-aqua-select,
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"] .aqua-button.secondary,
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  select:where(:not(.dashboard-overlay *):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *)) {
+  select {
   background: linear-gradient(
         to bottom,
         rgba(255, 255, 255, 0.22) 0%,
@@ -318,7 +275,7 @@
    top of the light gradient. The dark gradient rule above blew away the
    chevron — re-layer a light-colored chevron over the new dark gradient. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  select:where(:not(.dashboard-overlay *):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *)) {
+  select {
   background-image:
     url("data:image/svg+xml;charset=utf-8,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 2L6 7L11 2' stroke='%23e5e7eb' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
     linear-gradient(
@@ -350,7 +307,7 @@
    the dark gradient isn't capped with a glaring white smear. Mirrors the
    recipe `.aqua-tab:before` already uses in dark mode. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  select:where(:not(.dashboard-overlay *):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *)):before,
+  select:before,
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"] .aqua-button.secondary:before {
   background: linear-gradient(
     to bottom,
@@ -382,7 +339,7 @@
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"] .aqua-button.secondary:focus,
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"] .aqua-button.secondary:active,
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  select:where(:not(.dashboard-overlay *):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *)):active {
+  select:active {
   background: linear-gradient(
         to bottom,
         rgba(255, 255, 255, 0.1) 0%,
@@ -408,7 +365,7 @@
 
 /* Pressed/active on native <select> also needs the chevron layer to stay. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  select:where(:not(.dashboard-overlay *):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *)):active {
+  select:active {
   background-image:
     url("data:image/svg+xml;charset=utf-8,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 2L6 7L11 2' stroke='%23e5e7eb' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
     linear-gradient(
@@ -460,13 +417,10 @@
  * Rules of thumb when extending this block:
  *   1. Don't recolor Tailwind tinted utilities (`bg-pink-100`, `bg-blue-100`,
  *      etc.) — those carry their own readable foregrounds and are commonly
- *      used inside chat bubbles, badges, etc.
+ *      used inside badges, etc.
  *   2. Prefer remapping shadcn CSS variables (`--popover`, `--card`,
  *      `--background`) over targeting `bg-popover` etc. directly so any
  *      foreground/border tokens flow through together.
- *   3. Always exclude opt-out containers (dashboard overlay, iPod / karaoke /
- *      TV CC force-font, os-native-chrome-skip) so legacy chrome that bakes
- *      in its own colors (Webamp, iPod LCD, etc.) is left alone.
  * ============================================================================ */
 
 /* -----------------------------------------------------------------------
@@ -506,10 +460,8 @@
  * tinted Tailwind colors (pink-100, blue-100, etc.) keep rendering.
  *
  * We DO NOT touch:
- *   - `.bg-pink-*`, `.bg-blue-*`, `.bg-yellow-*` etc. (chat bubbles, badges)
- *   - Anything inside iPod / karaoke / TV closed-caption surfaces
+ *   - `.bg-pink-*`, `.bg-blue-*`, `.bg-yellow-*` etc. (badges)
  *   - Brushed-metal windows (texture handles its own dark variant)
- *   - Webamp (`#webamp` is fully isolated)
  * ----------------------------------------------------------------------- */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .window-body
@@ -517,13 +469,12 @@
     .bg-white,
     .bg-\[\#FFFFFF\],
     .bg-\[\#ffffff\]
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not(.dashboard-overlay *):not(button.piano-key) {
+  ) {
   background-color: var(--os-color-window-bg) !important;
 }
 
 /* Translucent white panels used as content surfaces (`/85`, `/80`, `/70`, `/40`).
-   These are used by the Chats conversation pane, Finder file list, and similar
-   "soft pane" surfaces. Map them to a slightly translucent dark shade so the
+   These are used by the Finder file list and similar "soft pane" surfaces. Map them to a slightly translucent dark shade so the
    pane reads as a recessed surface instead of a paper-white slab. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .window-body
@@ -538,7 +489,7 @@
     .bg-white\/30,
     .bg-white\/20,
     .bg-white\/10
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not(.dashboard-overlay *):not(button.piano-key):not(.admin-card) {
+  ) {
   background-color: rgba(31, 31, 34, 0.92) !important;
 }
 
@@ -553,7 +504,6 @@
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .window-body
   select.bg-white {
-  background-color: var(--os-color-input-bg) !important;
   color: var(--os-color-text-primary) !important;
   border-color: var(--os-color-input-border);
 }
@@ -580,7 +530,7 @@
     .text-gray-900,
     .text-zinc-900,
     .text-slate-900
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.dashboard-overlay *):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-lime-"]):not([class*="bg-amber-"]):not([class*="bg-cyan-"]):not([class*="bg-rose-"]):not([class*="bg-green-"]):not([class*="bg-orange-"]):not([class*="bg-red-"]):not([class*="bg-gray-1"]):not([class*="bg-neutral-1"]):not([class*="bg-zinc-1"]):not([class*="bg-slate-1"]) {
+  ):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-lime-"]):not([class*="bg-amber-"]):not([class*="bg-cyan-"]):not([class*="bg-rose-"]):not([class*="bg-green-"]):not([class*="bg-orange-"]):not([class*="bg-red-"]):not([class*="bg-gray-1"]):not([class*="bg-neutral-1"]):not([class*="bg-zinc-1"]):not([class*="bg-slate-1"]) {
   color: var(--os-color-text-primary) !important;
 }
 
@@ -596,7 +546,7 @@
     .text-black\/40,
     .text-black\/30,
     .text-black\/20
-  ):not(.chat-submit-glyph):not(.chat-stop-glyph):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.dashboard-overlay *):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-lime-"]):not([class*="bg-amber-"]):not([class*="bg-cyan-"]):not([class*="bg-rose-"]):not([class*="bg-green-"]):not([class*="bg-orange-"]):not([class*="bg-red-"]) {
+  ):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-lime-"]):not([class*="bg-amber-"]):not([class*="bg-cyan-"]):not([class*="bg-rose-"]):not([class*="bg-green-"]):not([class*="bg-orange-"]):not([class*="bg-red-"]) {
   color: var(--os-color-text-secondary) !important;
 }
 
@@ -621,7 +571,7 @@
     .text-slate-600,
     .text-slate-700,
     .text-slate-800
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.dashboard-overlay *):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-lime-"]):not([class*="bg-amber-"]):not([class*="bg-cyan-"]):not([class*="bg-rose-"]):not([class*="bg-green-"]):not([class*="bg-orange-"]):not([class*="bg-red-"]):not([class*="bg-gray-1"]):not([class*="bg-neutral-1"]):not([class*="bg-zinc-1"]):not([class*="bg-slate-1"]) {
+  ):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-lime-"]):not([class*="bg-amber-"]):not([class*="bg-cyan-"]):not([class*="bg-rose-"]):not([class*="bg-green-"]):not([class*="bg-orange-"]):not([class*="bg-red-"]):not([class*="bg-gray-1"]):not([class*="bg-neutral-1"]):not([class*="bg-zinc-1"]):not([class*="bg-slate-1"]) {
   color: var(--os-color-text-secondary) !important;
 }
 
@@ -634,7 +584,7 @@
     .text-gray-400,
     .text-zinc-400,
     .text-slate-400
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.dashboard-overlay *):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-lime-"]):not([class*="bg-amber-"]):not([class*="bg-cyan-"]):not([class*="bg-rose-"]):not([class*="bg-green-"]):not([class*="bg-orange-"]):not([class*="bg-red-"]) {
+  ):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-lime-"]):not([class*="bg-amber-"]):not([class*="bg-cyan-"]):not([class*="bg-rose-"]):not([class*="bg-green-"]):not([class*="bg-orange-"]):not([class*="bg-red-"]) {
   color: var(--os-color-text-disabled) !important;
 }
 
@@ -656,7 +606,7 @@
     .border-neutral-300,
     .border-gray-200,
     .border-gray-300
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.dashboard-overlay *) {
+  ) {
   border-color: rgba(255, 255, 255, 0.18) !important;
 }
 
@@ -678,7 +628,7 @@
     .bg-slate-50,
     .bg-slate-100,
     .bg-slate-200
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.dashboard-overlay *) {
+  ) {
   background-color: #353539 !important;
 }
 
@@ -769,8 +719,6 @@
  *   - Brushed-metal `metal-inset-btn` / `metal-inset-btn-group` get a graphite
  *     gradient with the same inset-recess feel, and the toggled / active state
  *     keeps the Aqua-blue selection but on a darker base.
- *   - Videos LCD + Minesweeper LCD swap to a dark green CRT look with light
- *     glyphs (and an inverted text-shadow).
  * ============================================================================ */
 
 /* --- Menubar + Dock surface tint ----------------------------------------- */
@@ -909,11 +857,10 @@
 
 /* --- Search input + icon -------------------------------------------------- */
 /* The `SearchInput` component pins `bg-white`, `border-black/40`, and a
-   white-glow inset. Override per-attribute so the field reads as a recessed
-   dark pill with a light glyph. */
+   white-glow inset. The `.window-body .bg-white` rule above darkens the fill;
+   this makes the rest read as a recessed dark pill with a light glyph. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   input[data-os-search-input="true"] {
-  background-color: var(--os-color-input-bg) !important;
   color: var(--os-color-text-primary) !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
   box-shadow:
@@ -1216,156 +1163,6 @@
   ) !important;
 }
 
-/* --- LCD displays (Videos / TV / Minesweeper) ----------------------------- */
-/* Override the `--videos-lcd-*` variables so the existing `.videos-lcd` rules
-   automatically pick up the dark CRT palette. The light theme uses a sage-
-   green panel with near-black text; dark mode mirrors that contrast inversion
-   but with a subdued, near-monochrome graphite tint instead of vivid phosphor
-   green so the LCD blends with the rest of the dark chrome. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] {
-  --videos-lcd-bg: #1c1f1c;
-  --videos-lcd-text: #b6c0b6;
-  --videos-lcd-text-muted: #889088;
-  --videos-lcd-fade: #1c1f1c;
-  --videos-lcd-border-dark: #000000c0;
-  --videos-lcd-border-light: rgba(255, 255, 255, 0.05);
-}
-
-/* Existing rule baked in `1px 1px 0 rgba(0, 0, 0, 0.2)` text-shadow that
-   only reads on a light background; swap to a soft black drop-shadow without
-   the bright phosphor glow. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .videos-lcd {
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.7) !important;
-}
-
-/* TV LCD wraps the `.videos-lcd` div in `bg-black` for its strip layout —
-   leave that as-is (the CRT body is meant to be black). The fade-edges
-   inherited from `--videos-lcd-bg` already swap. */
-
-/* Minesweeper LCD — its panel is rendered with hardcoded `bg-[#8a9a8a]
-   text-[#1a2a1a]` Tailwind classes (so the same panel can stay green in
-   light mode for all four themes). Target those exact arbitrary classes
-   only inside the Aqua dark surface. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  :where(.bg-\[\#8a9a8a\]) {
-  background-color: #1c1f1c !important;
-  border-top-color: #000 !important;
-  border-left-color: #000 !important;
-  border-right-color: rgba(255, 255, 255, 0.08) !important;
-  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
-  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.7) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  :where(.text-\[\#1a2a1a\]) {
-  color: #b6c0b6 !important;
-}
-
-/* Minesweeper face/bezel + cell tray (light gray `bg-[#c0c0c0]` and the
-   `bg-[#b7bcc1]` rounded outer plate) need a graphite skin so the bevels
-   still read. Only swap the panel; cell content uses Geneva-12 numerals
-   that stay readable on the slightly lighter graphite base. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  :where(.bg-\[\#c0c0c0\]) {
-  background-color: #3a3a3f !important;
-  color: var(--os-color-text-primary) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  :where(.bg-\[\#b7bcc1\]) {
-  background-color: #2f2f33 !important;
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  :where(.hover\:bg-\[\#d0d0d0\]:hover) {
-  background-color: #45454a !important;
-}
-
-/* --- Chat bubbles — dark themed ------------------------------------------ */
-/* Light theme uses bright pastel role colors (`bg-yellow-100` for user,
-   `bg-blue-100` for assistant, hashed pastels for human). In dark mode we
-   pull every role color toward graphite — fills sit in the same ~#3a-#42
-   value range as the metal-button gradient (`#4a4a50` → `#3a3a3f`), with
-   only a faint hue shift so role identity is hinted at rather than colored
-   in. This trades vivid role tinting for a calmer, more uniform graphite
-   conversation surface. Text inside the bubble flips to near-white so
-   contrast still reads. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-yellow-100,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-amber-100 {
-  background-color: #423d33 !important; /* graphite + faint warm wash */
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-blue-100 {
-  background-color: var(--os-accent-assistant-bubble-bg, #353a42) !important; /* graphite + faint cool wash */
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-pink-100,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-pink-200 {
-  background-color: #423739 !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-purple-100,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-purple-200 {
-  background-color: #3c3842 !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-indigo-100,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-indigo-200 {
-  background-color: #383a44 !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-teal-100 {
-  background-color: #343e3d !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-lime-100 {
-  background-color: #3a3e34 !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-cyan-100 {
-  background-color: #343c3e !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-rose-100 {
-  background-color: #423739 !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-gray-100,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-neutral-100,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble.bg-neutral-200 {
-  background-color: #3a3a3f !important;
-}
-
-/* Bubble text — recolor light Tailwind `text-black` and `text-current`
-   variants so they land on the dim role colors with comfortable contrast. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble * {
-  color: rgba(255, 255, 255, 0.92);
-}
-
-/* Top shine — the light-mode shine is white-on-pastel (`rgba(255,255,255,0.9)`
-   → `rgba(255,255,255,0.25)`). On dark fills the same alpha would create a
-   harsh white smear; clip it down so the shine stays subtle. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble:before {
-  background: linear-gradient(
-    rgba(255, 255, 255, 0.18),
-    rgba(255, 255, 255, 0.05)
-  );
-}
-
-/* Bottom shine — dim AND larger radius (matches the bubble's outer 16px).
-   Light theme used `border-radius: 4px` which felt too tight inside the
-   16px bubble; bumping it now also reads better on the dim fills. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble:after {
-  background: linear-gradient(
-    rgba(255, 255, 255, 0),
-    rgba(255, 255, 255, 0.12)
-  );
-  border-radius: 4px 4px 14px 14px;
-}
-
-/* Same larger bottom radius for the light theme too — keeps the two modes
-   visually consistent and addresses the request to grow the radius. */
-:root[data-os-theme="macosx"] .chat-bubble:after {
-  border-radius: 4px 4px 14px 14px;
-}
-
 /* --- Finder list view: zebra + header bg ---------------------------------- */
 /* The list view uses `odd:bg-black/5` for zebra rows (a black-alpha wash so
    the bands blend on translucent/glass surfaces) and `bg-neutral-100/50` for
@@ -1396,87 +1193,8 @@
   background-color: rgba(255, 255, 255, 0.06) !important;
 }
 
-/* --- Chat stop button ----------------------------------------------------- */
-/* The send/stop pair use Aqua-styled gradient pills inline. We keep the
-   pale pink → light red pastel range in BOTH light and dark mode (matches
-   the original ChatInput inline values, since the request is to keep the
-   stop affordance soft rather than a punchy crimson). The glyph stays
-   black/70 from `chat-stop-glyph` so the icon is unambiguous on either
-   surface. */
-.chat-stop-btn {
-  background: linear-gradient(
-    rgba(254, 205, 211, 0.9),
-    rgba(252, 165, 165, 0.9)
-  ) !important;
-  box-shadow:
-    0 2px 3px rgba(0, 0, 0, 0.2),
-    0 1px 1px rgba(0, 0, 0, 0.3),
-    inset 0 0 0 0.5px rgba(0, 0, 0, 0.3),
-    inset 0 1px 2px rgba(0, 0, 0, 0.4),
-    inset 0 2px 3px 1px rgba(254, 205, 211, 0.5) !important;
-}
-
-/* Dark mode: keep the pastel red family but nudge the gradient slightly
-   warmer/denser so it still reads on the dim window chrome. The shadow
-   gets a touch more depth (no black inset) so the pill looks lifted. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-stop-btn {
-  background: linear-gradient(
-    rgba(252, 165, 165, 0.92),
-    rgba(248, 113, 113, 0.92)
-  ) !important;
-  box-shadow:
-    0 2px 3px rgba(0, 0, 0, 0.45),
-    0 1px 1px rgba(0, 0, 0, 0.35),
-    inset 0 0 0 0.5px rgba(0, 0, 0, 0.35),
-    inset 0 1px 2px rgba(0, 0, 0, 0.3),
-    inset 0 2px 3px 1px rgba(254, 205, 211, 0.45) !important;
-}
-
-/* --- Chat submit (send) glyph --------------------------------------------- */
-/* The send button uses a bright Aqua-green gradient with a dark glyph on
-   top. In dark mode the broader `.window-body` rules remap `text-black/70`
-   to the secondary-text token (#c8c8cc), which would sink the arrow into
-   the green pill. The dark `text-black/*` rule now explicitly excludes
-   `.chat-submit-glyph` (and `.chat-stop-glyph`), so this lightweight pin
-   wins across all themes / both color schemes. The Phosphor glyph uses
-   `fill="currentColor"`, so setting color is enough. */
-.chat-submit-glyph {
-  color: rgba(0, 0, 0, 0.85) !important;
-}
-
-/* --- Chats scroll-to-bottom pill (macOS Aqua) -------------------------------- */
-/* Light mode keeps the inline silver/white gradient; dark mode uses a denser
-   graphite pill so the white chevron (authored in the component) stays legible. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-scroll-to-bottom-btn {
-  background: linear-gradient(
-    rgba(88, 88, 90, 0.96),
-    rgba(48, 48, 50, 0.96)
-  ) !important;
-  box-shadow:
-    0 2px 3px rgba(0, 0, 0, 0.45),
-    0 1px 1px rgba(0, 0, 0, 0.35),
-    inset 0 0 0 0.5px rgba(0, 0, 0, 0.45),
-    inset 0 1px 2px rgba(0, 0, 0, 0.35),
-    inset 0 2px 3px 1px rgba(24, 24, 26, 0.85) !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .chat-scroll-to-bottom-gloss-top {
-  background: linear-gradient(
-    rgba(255, 255, 255, 0.22),
-    rgba(255, 255, 255, 0.04)
-  ) !important;
-}
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .chat-scroll-to-bottom-gloss-bottom {
-  background: linear-gradient(
-    rgba(255, 255, 255, 0.06),
-    rgba(255, 255, 255, 0.18)
-  ) !important;
-}
-
 /* --- Inline search/text inputs that don't use the shared SearchInput ----- */
-/* TV / Contacts / Calendar / TrayDetails / etc. inline their own inputs with
-   hardcoded `bg-white border-black/40` (or /20) Tailwind classes — they
+/* Some surfaces inline their own inputs with hardcoded `bg-white border-black/40` (or /20) Tailwind classes — they
    don't carry the `data-os-search-input` marker the shared SearchInput
    uses. Catch the broader pattern here so dark mode lands consistently:
    any inline-styled input/textarea inside `.window-body` with `bg-white`,
@@ -1497,11 +1215,11 @@
     .bg-white\/30,
     .bg-white\/20,
     .bg-white\/10
-  ):not([data-os-search-input="true"]):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not(.dashboard-overlay *) {
+  ):not([data-os-search-input="true"]) {
   background-color: var(--os-color-input-bg) !important;
   color: var(--os-color-text-primary) !important;
   /* Subtle inset recess — matches the canonical Finder SearchInput dark
-     treatment so inline inputs (Contacts/Calendar/TV sidebar fields) get
+     treatment so inline inputs get
      the same gentle dark recess instead of the original heavy light shadow. */
   box-shadow:
     inset 0 1px 2px rgba(0, 0, 0, 0.45),
@@ -1520,91 +1238,17 @@
     .border-black\/20,
     .border-black\/10,
     .border-\[\#7f9db9\]
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not(.dashboard-overlay *) {
+  ) {
   border-color: rgba(255, 255, 255, 0.18) !important;
 }
 
-/* Placeholders. Contacts/TV/Calendar set `placeholder:text-black/40` etc.
-   inline; remap to the disabled-text token. The `::placeholder` pseudo
-   sits at the very end after all class / negation selectors. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  :where(input, textarea):where(
-    .placeholder\:text-black\/20,
-    .placeholder\:text-black\/25,
-    .placeholder\:text-black\/30,
-    .placeholder\:text-black\/35,
-    .placeholder\:text-black\/40,
-    .placeholder\:text-black\/45,
-    .placeholder\:text-black\/50,
-    .placeholder\:text-black\/55,
-    .placeholder\:text-black\/60
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not(.dashboard-overlay *)::placeholder {
-  color: var(--os-color-text-disabled) !important;
-}
-/* Note: `:not(.x *)::placeholder` is valid — `::placeholder` attaches to the
-   compound selector, and `:not()` is part of that compound. */
-
 /* Inline magnifier / clear-icon glyphs that use `text-black/{alpha}` next to
-   inline inputs (Contacts, ChannelPromptInput, etc.). Recolor to a soft
+   inline inputs. Recolor to a soft
    white so the icon is visible against the dark input pill. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .window-body
-  :where(.text-black\/35, .text-black\/45, .text-black\/55):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not(.dashboard-overlay *) {
+  :where(.text-black\/35, .text-black\/45, .text-black\/55) {
   color: rgba(255, 255, 255, 0.55) !important;
-}
-
-/* --- Synth piano keys & paint toolbar opt-out --------------------------- */
-/* Non-Aqua themes: flat authored colors. Aqua keys use `.piano-key-aqua`
-   gradients above — exclude them here so dark mode does not flatten the
-   skeuomorphic treatment. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key.bg-white:not(.piano-key-aqua),
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key.bg-white.bg-white:not(.piano-key-aqua) {
-  background: rgb(255 255 255) !important;
-  background-color: rgb(255 255 255) !important;
-  color: #000 !important;
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key.bg-white:not(.piano-key-aqua):hover,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key.bg-white.bg-white:not(.piano-key-aqua):hover {
-  background: rgb(245 245 245) !important;
-  background-color: rgb(245 245 245) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key.bg-black:not(.piano-key-aqua),
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key.bg-black.bg-black:not(.piano-key-aqua) {
-  background: rgb(0 0 0) !important;
-  background-color: rgb(0 0 0) !important;
-  color: #fff !important;
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key.bg-black:not(.piano-key-aqua):hover,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key.bg-black.bg-black:not(.piano-key-aqua):hover {
-  background: rgb(51 51 51) !important;
-  background-color: rgb(51 51 51) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .window-body
-  button.piano-key[class*="bg-[#ff33ff]"]:not(.piano-key-aqua) {
-  background: #ff33ff !important;
-  background-color: #ff33ff !important;
 }
 
 /* --- Toast title / description in dark mode ------------------------------ */
@@ -1692,7 +1336,7 @@
    faint white wash so the card silhouette is still visible. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .macosx-dialog
-  :where(.bg-black\/5, .bg-black\/10, .bg-black\/15, .bg-black\/20):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *) {
+  :where(.bg-black\/5, .bg-black\/10, .bg-black\/15, .bg-black\/20) {
   background-color: rgba(255, 255, 255, 0.06) !important;
 }
 
@@ -1717,14 +1361,14 @@
     .text-slate-600,
     .text-slate-700,
     .text-slate-800
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-amber-"]) {
+  ):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-amber-"]) {
   color: var(--os-color-text-secondary) !important;
 }
 
 /* Primary headings + near-black body copy (`text-black`, `text-neutral-900`,
    etc.) inside dialogs need the same flip we apply inside `.window-body`.
    `ConfirmDialog` paints its description with `text-neutral-900`, so adding
-   the 900-step neutrals makes "clear chats" and other confirm prompts read
+   the 900-step neutrals makes confirm prompts read
    on the dark dialog surface. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .macosx-dialog
@@ -1736,13 +1380,12 @@
     .text-gray-900,
     .text-zinc-900,
     .text-slate-900
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-amber-"]) {
+  ):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-amber-"]) {
   color: var(--os-color-text-primary) !important;
 }
 
 /* `text-black/{alpha}` utilities inside dialogs (used for de-emphasized
-   inline labels / pill text inside HelpDialog cards, LoginDialog headers,
-   etc.). Map to the secondary token so they stay readable on the dark
+   inline labels / pill text inside HelpDialog cards, etc.). Map to the secondary token so they stay readable on the dark
    dialog surface — mirror of the `.window-body` rule above. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .macosx-dialog
@@ -1758,7 +1401,7 @@
     .text-black\/35,
     .text-black\/30,
     .text-black\/20
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-amber-"]) {
+  ):not([class*="bg-pink-"]):not([class*="bg-blue-"]):not([class*="bg-yellow-"]):not([class*="bg-purple-"]):not([class*="bg-indigo-"]):not([class*="bg-teal-"]):not([class*="bg-amber-"]) {
   color: var(--os-color-text-secondary) !important;
 }
 
@@ -1766,13 +1409,13 @@
    sub-cards) — same recipe as the .window-body rule. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .macosx-dialog
-  :where(.bg-white):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *) {
+  :where(.bg-white) {
   background-color: var(--os-color-window-bg) !important;
 }
 
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"]
   .macosx-dialog
-  :where(.bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/70, .bg-white\/60, .bg-white\/50, .bg-white\/40, .bg-white\/30, .bg-white\/20, .bg-white\/10):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *) {
+  :where(.bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/70, .bg-white\/60, .bg-white\/50, .bg-white\/40, .bg-white\/30, .bg-white\/20, .bg-white\/10) {
   background-color: rgba(31, 31, 34, 0.92) !important;
 }
 
@@ -1780,235 +1423,6 @@
    anything not explicitly recolored falls through to the dark scheme. */
 :root[data-os-theme="macosx"][data-os-color-scheme="dark"] .macosx-dialog {
   color: var(--os-color-text-primary);
-}
-
-/* ============================================================================
- * Dark mode — Mac OS X (Aqua) — round 4 polish
- *
- * Fixes from per-app survey:
- *   - Chats: bubble top inset highlight + TTS highlight dimmed for dark
- *   - Sidebar headers (Contacts/Calendar) get a dark gradient strip
- *   - Drawer inner content (Calendar tray, TV strip+rows, Maps list) is
- *     outside `.window-body`, so the broad dark utility remaps don't reach
- *     it. Add scoped overrides on `.os-drawer-metal` so drawer content
- *     darkens to match the drawer shell.
- *   - Spotlight section headers (hardcoded inline `rgba(0,0,0,…)`) need
- *     `!important` overrides to beat inline styles in dark mode.
- * ============================================================================ */
-
-/* --- Chats: bubble top inset highlight (the bright top "shine" stroke
-   baked into `.chat-bubble`'s `box-shadow`). Light mode uses a
-   `rgba(255,255,255,0.6)` inset that creates a glossy top edge; on dim
-   dark fills this reads as a bright stripe. Repaint the entire box-shadow
-   stack with a softer top inset so the bubble keeps its 3D affordance
-   without screaming on the dark window. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .chat-bubble {
-  box-shadow:
-    0 2px 4px rgba(0, 0, 0, 0.35),
-    0 1px 1px rgba(0, 0, 0, 0.4),
-    inset 0 1px 2px rgba(255, 255, 255, 0.22),
-    inset 0 0 4px rgba(0, 0, 0, 0.18),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.35) !important;
-}
-
-/* --- Chats: TTS highlight ------------------------------------------------ */
-/* The light TTS highlight uses `rgba(255, 241, 118, 0.85)` (saturated
-   sunshine yellow). On dim dark bubble fills the same alpha is too bright
-   and recolors the underlying text. Dim the alpha so the highlight reads
-   as a soft amber wash instead of a glaring stripe. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] ::highlight(ryos-chat-tts) {
-  background-color: rgba(255, 222, 110, 0.35);
-}
-
-/* --- Sidebar panel headers (Contacts "Name", Calendar "To Do Items",
-   "Calendars") ----------------------------------------------------------- */
-/* These render via inline `style={{ background: "linear-gradient(...)",
-   color: "#222", textShadow: "0 1px 0 #e1e1e1", borderTop: "1px solid
-   rgba(255,255,255,0.5)", borderBottom: "1px solid #787878" }}` on a div
-   with the `text-[11px] font-regular text-center` Tailwind shape. Inline
-   styles win over class rules, so the only reliable hook is the unique
-   class combination + `!important`.
-
-   The headers don't share a class, but the inline gradient
-   `linear-gradient(to bottom, #e6e5e5, #aeadad)` AND `text-center` shape
-   only show up on these panel headers (Contacts, Calendar TodoSidebar,
-   Calendar list). Target `.window-body` descendants matching that exact
-   pattern via the `text-center text-[11px] font-regular` class chain that
-   is unique to these headers. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-sidebar
-  > .text-\[11px\].text-center,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-sidebar
-  .text-\[11px\].text-center.font-regular,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-sidebar
-  .relative.text-\[11px\].text-center {
-  background: linear-gradient(to bottom, #3d3d42, #2a2a2e) !important;
-  color: var(--os-color-text-primary) !important;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55) !important;
-  border-top-color: rgba(255, 255, 255, 0.08) !important;
-  border-bottom-color: rgba(0, 0, 0, 0.7) !important;
-}
-
-/* --- Drawer inner content (Calendar / TV / Maps) ------------------------- */
-/* Drawers render as a sibling of `.window-body` (inside `.window` but
-   outside the body), so the broad dark remap rules don't reach their
-   content. The drawer shell (`.os-drawer-metal` / `.os-drawer-list-well`)
-   already has dark rules; here we extend the same remaps to drawer
-   children so list rows, panels, toolbars, etc. align with the dark
-   chrome. We mirror the exclusion list used by the `.window-body` block
-   so per-app opt-out containers still work. */
-
-/* Default text color inside the drawer well falls back to the dark token. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .os-drawer-list-well {
-  color: var(--os-color-text-primary);
-}
-
-/* White surfaces inside the drawer (Calendar TrayDetails `panelShell`) — keep
-   distinct from the well by lifting one shade so the panel still reads as
-   layered content above the recessed well. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(.bg-white, .bg-\[\#FFFFFF\], .bg-\[\#ffffff\]):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *) {
-  background-color: #2b2b2e !important;
-}
-
-/* Translucent whites inside the drawer (TV channel-strip button face). */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(
-    .bg-white\/95,
-    .bg-white\/90,
-    .bg-white\/85,
-    .bg-white\/80,
-    .bg-white\/70,
-    .bg-white\/60,
-    .bg-white\/50,
-    .bg-white\/40,
-    .bg-white\/30,
-    .bg-white\/20,
-    .bg-white\/10
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *) {
-  background-color: rgba(58, 58, 63, 0.92) !important;
-}
-
-/* TV drawer top channel strip (`bg-[#f7f7f7]/95`) — light platinum surface
-   that needs a graphite analog in dark mode. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(.bg-\[\#f7f7f7\]\/95, .bg-\[\#f7f7f7\]) {
-  background-color: rgba(40, 40, 44, 0.95) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-/* Inputs / textareas inside drawer (Calendar event editor field). The
-   light-mode style on these fields is a flat `border-black/25 bg-white` with
-   no inset shadow; on the dark surface we mirror the canonical Finder
-   search-input dark treatment so the field reads as a subtle recess instead
-   of a flat solid pill. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(input, textarea, select):where(
-    .bg-white,
-    .bg-white\/95,
-    .bg-white\/90,
-    .bg-white\/85,
-    .bg-white\/80,
-    .bg-white\/70,
-    .bg-white\/60,
-    .bg-white\/50
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *) {
-  background-color: var(--os-color-input-bg) !important;
-  color: var(--os-color-text-primary) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.45),
-    inset 0 0 1px rgba(0, 0, 0, 0.25),
-    0 1px 0 rgba(255, 255, 255, 0.04) !important;
-}
-
-/* Black-text utilities inside the drawer — flip to light text tokens. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(.text-black, .text-\[\#000\], .text-\[\#000000\], .text-\[\#222\]):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *) {
-  color: var(--os-color-text-primary) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(
-    .text-black\/90,
-    .text-black\/80,
-    .text-black\/70,
-    .text-black\/60,
-    .text-black\/55,
-    .text-black\/50,
-    .text-black\/45,
-    .text-black\/40,
-    .text-black\/35,
-    .text-black\/30
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *) {
-  color: var(--os-color-text-secondary) !important;
-}
-
-/* Hover wash defined as `hover:bg-black/5` — invisible on dark drawer.
-   Lift to a faint white-on-dark hover so list rows have a hover affordance. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(.hover\:bg-black\/5):hover,
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(.hover\:bg-black\/10):hover {
-  background-color: rgba(255, 255, 255, 0.06) !important;
-}
-
-/* Hairline borders defined as `border-black/*` inside the drawer — lift to
-   faint white-on-dark hairline so dividers still read. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(
-    .border-black,
-    .border-black\/5,
-    .border-black\/10,
-    .border-black\/15,
-    .border-black\/20,
-    .border-black\/30,
-    .border-black\/40,
-    .border-black\/50,
-    .border-black\/60
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *) {
-  border-color: rgba(255, 255, 255, 0.18) !important;
-}
-
-/* Placeholders inside drawer inputs. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"]
-  .os-drawer-list-well
-  :where(input, textarea):where(
-    .placeholder\:text-black\/20,
-    .placeholder\:text-black\/25,
-    .placeholder\:text-black\/30,
-    .placeholder\:text-black\/35,
-    .placeholder\:text-black\/40,
-    .placeholder\:text-black\/45,
-    .placeholder\:text-black\/50,
-    .placeholder\:text-black\/55,
-    .placeholder\:text-black\/60
-  )::placeholder {
-  color: var(--os-color-text-disabled) !important;
-}
-
-/* TV drawer active row uses a sky-blue gradient (`.tv-drawer-mac-row-active`)
-   that pops too hard against dark chrome. Dim it to the same Aqua-blue family
-   the dark active tab uses elsewhere. */
-:root[data-os-theme="macosx"][data-os-color-scheme="dark"] .tv-drawer-mac-row-active {
-  background: linear-gradient(
-    rgba(28, 76, 130, 0.85),
-    rgba(40, 95, 165, 0.85)
-  ) !important;
-  color: rgba(255, 255, 255, 0.95) !important;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
 }
 
 /* --- Spotlight section headers + secondary text ------------------------- */

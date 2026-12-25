@@ -21,16 +21,8 @@ export function useWindowFrameDockOffsets({
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     }
 
-    const taskbarItem = instanceId
-      ? document.querySelector(`[data-taskbar-item="${instanceId}"]`)
-      : null;
-    if (taskbarItem) {
-      const rect = taskbarItem.getBoundingClientRect();
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    }
-
     return null;
-  }, [appId, instanceId]);
+  }, [appId]);
 
   const dockIconOffset = useMemo(() => {
     const windowCenterX = windowPosition.x + windowSize.width / 2;

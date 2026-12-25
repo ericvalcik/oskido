@@ -1,4 +1,4 @@
-import type { AppletViewerInitialData } from "@/apps/applet-viewer";
+import type { AppId } from "@/config/appRegistryData";
 
 export interface AppProps<TInitialData = unknown> {
   isWindowOpen: boolean;
@@ -20,33 +20,7 @@ export interface AppProps<TInitialData = unknown> {
 }
 
 export interface BaseApp<TInitialData = unknown> {
-  id:
-    | "soundboard"
-    | "internet-explorer"
-    | "chats"
-    | "textedit"
-    | "control-panels"
-    | "minesweeper"
-    | "finder"
-    | "paint"
-    | "videos"
-    | "tv"
-    | "photo-booth"
-    | "synth"
-    | "ipod"
-    | "karaoke"
-    | "terminal"
-    | "applet-viewer"
-    | "admin"
-    | "stickies"
-    | "infinite-mac"
-    | "pc"
-    | "winamp"
-    | "calendar"
-    | "contacts"
-    | "dashboard"
-    | "maps"
-    | "books";
+  id: AppId;
   name: string;
   icon: string | { type: "image"; src: string };
   description: string;
@@ -87,32 +61,7 @@ export interface ControlPanelsInitialData {
   defaultTab?: string;
 }
 
-export interface InternetExplorerInitialData {
-  shareCode?: string;
-  url?: string;
-  year?: string;
-}
-
-export interface IpodInitialData {
-  videoId?: string;
-  listenSessionId?: string;
-}
-
-export interface KaraokeInitialData {
-  videoId?: string;
-  listenSessionId?: string;
-}
-
-export interface PaintInitialData {
-  path?: string;
-  content?: Blob;
-}
-
-export interface VideosInitialData {
-  videoId?: string;
-}
-
-export interface BooksInitialData {
+export interface ImageViewerInitialData {
   path?: string;
 }
 
@@ -120,57 +69,9 @@ export interface FinderInitialData {
   path?: string;
 }
 
-export interface TerminalInitialData {
-  prefillCommand?: string;
-}
-
-export interface ChatsInitialData {
-  prefillMessage?: string;
-  autoSend?: boolean;
-  prefillRequestId?: string;
-}
-
 // Union type for all possible app configurations
 export type AnyApp =
   | BaseApp<ControlPanelsInitialData>
-  | BaseApp<InternetExplorerInitialData>
-  | BaseApp<IpodInitialData>
-  | BaseApp<KaraokeInitialData>
-  | BaseApp<PaintInitialData>
-  | BaseApp<VideosInitialData>
-  | BaseApp<BooksInitialData>
-  | BaseApp<AppletViewerInitialData>
-  | BaseApp<TerminalInitialData>
-  | BaseApp<ChatsInitialData>
+  | BaseApp<ImageViewerInitialData>
+  | BaseApp<FinderInitialData>
   | BaseApp<unknown>; // For apps without specific initialData
-
-// Type for the initialData that could be any of the specific types
-export type AnyInitialData =
-  | ControlPanelsInitialData
-  | InternetExplorerInitialData
-  | IpodInitialData
-  | KaraokeInitialData
-  | PaintInitialData
-  | VideosInitialData
-  | BooksInitialData
-  | FinderInitialData
-  | AppletViewerInitialData
-  | TerminalInitialData
-  | ChatsInitialData
-  | unknown;
-
-// Theme-aware menu bar pattern:
-// For XP/98 themes, pass the menu bar as a prop to WindowFrame
-// For other themes, render the menu bar normally outside WindowFrame
-// Example:
-// const currentTheme = useThemeStore((state) => state.current);
-// const isWindowsTheme = currentTheme === "xp" || currentTheme === "win98";
-// const menuBar = <AppMenuBar ... />;
-// return (
-//   <>
-//     {!isWindowsTheme && menuBar}
-//     <WindowFrame menuBar={isWindowsTheme ? menuBar : undefined}>
-//       ...
-//     </WindowFrame>
-//   </>
-// );

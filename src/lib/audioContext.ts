@@ -7,12 +7,8 @@
 
 // Safari pre-2017 requires webkitAudioContext prefix.
 //
-// Guarded with `typeof window` so this module is safe to import in
-// non-browser environments (Bun's default test runner, Node-only API
-// handlers, SSR). Tests like `tests/test-ipod-apple-music.test.ts`
-// pull this module in transitively via the iPod store; without the
-// guard, just loading the module would throw `ReferenceError: window
-// is not defined` and abort the suite.
+// Guarded with `typeof window` so the module also loads outside a browser, as
+// in the test runner.
 const AudioContextClass =
   typeof window !== "undefined"
     ? window.AudioContext ||
@@ -20,29 +16,13 @@ const AudioContextClass =
         .webkitAudioContext
     : undefined;
 
+/** False where there is no Web Audio, such as in some hardened browsers. */
+export const isAudioSupported = AudioContextClass !== undefined;
+
 let audioContext: AudioContext | null = null;
 
 // Concurrency control for resumeAudioContext to prevent race conditions
 let resumeInProgress: Promise<void> | null = null;
-
-// Context change event system for modules that need to reset state when context is recreated
-type ContextChangeListener = (newContext: AudioContext) => void;
-const contextChangeListeners = new Set<ContextChangeListener>();
-
-export const onContextChange = (listener: ContextChangeListener) => {
-  contextChangeListeners.add(listener);
-  return () => contextChangeListeners.delete(listener);
-};
-
-const notifyContextChange = (newContext: AudioContext) => {
-  contextChangeListeners.forEach((listener) => {
-    try {
-      listener(newContext);
-    } catch (err) {
-      console.error("[audioContext] Context change listener error:", err);
-    }
-  });
-};
 
 /**
  * Return a valid AudioContext instance.
@@ -60,13 +40,10 @@ export const getAudioContext = (): AudioContext => {
         console.debug("[audioContext] State changed to:", audioContext?.state);
       };
       console.debug("[audioContext] Created new AudioContext");
-      notifyContextChange(audioContext);
     } catch (err) {
       console.error("[audioContext] Failed to create AudioContext:", err);
-      // Return a dummy context to avoid callers exploding – this will do
-      // nothing but at least has the expected shape.
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-ignore – Constructing the dummy to satisfy type, never used.
+      // A closed context: callers treat it as unusable and the next call tries
+      // again. It has no methods, so only touch it inside a try block.
       audioContext = { state: "closed" } as AudioContext;
     }
   }
@@ -159,7 +136,6 @@ export const resumeAudioContext = async (): Promise<void> => {
 
       audioContext = null; // Force getAudioContext() to make a new one
       ctx = getAudioContext();
-      // Note: getAudioContext() already calls notifyContextChange when creating new context
 
       // The new context may also start suspended on Safari - try to resume it
       if (ctx.state !== "running") {
@@ -296,6 +272,7 @@ function detachUnlockListeners() {
 }
 
 function setupAudioContextListeners() {
+  if (!isAudioSupported) return;
   if (typeof document !== "undefined" && typeof window !== "undefined") {
     // Clean up any existing listeners first (for HMR)
     if (visibilityHandler) {

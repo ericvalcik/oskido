@@ -8,35 +8,28 @@ import {
   MenubarSeparator,
 } from "@/components/ui/menubar";
 import { ShortcutHint } from "@/components/shared/menubar/ShortcutHint";
-import { HelpDialog } from "@/components/dialogs/HelpDialog";
 import { AboutDialog } from "@/components/dialogs/AboutDialog";
 import { ShareItemDialog } from "@/components/dialogs/ShareItemDialog";
-import { generateAppShareUrl } from "@/utils/sharedUrl";
+import { canShareApps } from "@/utils/sharedUrl";
 import { useAppStore, useAppStoreShallow } from "@/stores/useAppStore";
 import { appRegistry, type AppId } from "@/config/appRegistry";
 import { getTranslatedAppName } from "@/utils/i18n";
 
 // Apps that support multiple windows
-const MULTI_INSTANCE_APPS: AppId[] = ["textedit", "finder", "applet-viewer"];
-
-// Apps that support fullscreen mode
-const FULLSCREEN_APPS: AppId[] = ["ipod", "karaoke", "videos", "pc"];
+const MULTI_INSTANCE_APPS: AppId[] = ["finder", "image-viewer"];
 
 interface AppMenuProps {
   appId: AppId;
   appName: string;
   instanceId: string;
-  onShowAbout?: () => void;
 }
 
 export function AppMenu({
   appId,
   appName,
   instanceId,
-  onShowAbout,
 }: AppMenuProps) {
   const { t } = useTranslation();
-  const [isHelpDialogOpen, setIsHelpDialogOpen] = useState(false);
   const [isAboutDialogOpen, setIsAboutDialogOpen] = useState(false);
   const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
 
@@ -58,9 +51,8 @@ export function AppMenu({
     )
   );
 
-  // Get app metadata for help and about dialogs
+  // Get app metadata for the about dialog
   const app = appRegistry[appId];
-  const helpItems = app?.helpItems || [];
   const metadata = app?.metadata;
 
   // Get translated app name
@@ -68,9 +60,6 @@ export function AppMenu({
 
   // Check if this app supports multiple instances
   const supportsMultiInstance = MULTI_INSTANCE_APPS.includes(appId);
-
-  // Check if this app supports fullscreen
-  const supportsFullScreen = FULLSCREEN_APPS.includes(appId);
 
   // Hide this app (minimize the current instance)
   const handleHide = () => {
@@ -95,22 +84,6 @@ export function AppMenu({
     });
   };
 
-  // Toggle fullscreen - dispatch event for app to handle
-  const handleFullScreen = () => {
-    window.dispatchEvent(new CustomEvent("toggleAppFullScreen", { 
-      detail: { appId, instanceId } 
-    }));
-  };
-
-  // Handle showing about - use provided handler or fallback to dialog
-  const handleShowAbout = () => {
-    if (onShowAbout) {
-      onShowAbout();
-    } else {
-      setIsAboutDialogOpen(true);
-    }
-  };
-
   // Quit app (close current instance)
   const handleQuit = () => {
     closeAppInstance(instanceId);
@@ -128,19 +101,21 @@ export function AppMenu({
         <MenubarContent align="start" sideOffset={1} className="px-0">
           {/* About App */}
           <MenubarItem
-            onClick={handleShowAbout}
+            onClick={() => setIsAboutDialogOpen(true)}
             className="text-md h-6 px-3"
           >
             {t("common.appMenu.aboutApp", { appName: translatedAppName })}
           </MenubarItem>
 
           {/* Share App */}
-          <MenubarItem
-            onSelect={() => setIsShareDialogOpen(true)}
-            className="text-md h-6 px-3"
-          >
-            {t("common.menu.shareApp")}
-          </MenubarItem>
+          {canShareApps() && (
+            <MenubarItem
+              onSelect={() => setIsShareDialogOpen(true)}
+              className="text-md h-6 px-3"
+            >
+              {t("common.menu.shareApp")}
+            </MenubarItem>
+          )}
 
           <MenubarSeparator className="h-[2px] bg-black my-1" />
 
@@ -172,16 +147,6 @@ export function AppMenu({
             </MenubarItem>
           )}
 
-          {/* Full Screen - only for apps that support it */}
-          {supportsFullScreen && (
-            <MenubarItem
-              onClick={handleFullScreen}
-              className="text-md h-6 px-3"
-            >
-              {t("common.appMenu.fullScreen")}
-            </MenubarItem>
-          )}
-
           <MenubarSeparator className="h-[2px] bg-black my-1" />
 
           {/* Quit App */}
@@ -194,15 +159,7 @@ export function AppMenu({
         </MenubarContent>
       </MenubarMenu>
 
-      {/* Help Dialog (fallback if no onShowHelp provided) */}
-      <HelpDialog
-        isOpen={isHelpDialogOpen}
-        onOpenChange={setIsHelpDialogOpen}
-        appId={appId}
-        helpItems={helpItems}
-      />
-
-      {/* About Dialog (fallback if no onShowAbout provided) */}
+      {/* About Dialog */}
       {metadata && (
         <AboutDialog
           isOpen={isAboutDialogOpen}
@@ -216,10 +173,8 @@ export function AppMenu({
       <ShareItemDialog
         isOpen={isShareDialogOpen}
         onClose={() => setIsShareDialogOpen(false)}
-        itemType="App"
-        itemIdentifier={appId}
-        title={appName}
-        generateShareUrl={generateAppShareUrl}
+        appId={appId}
+        appName={appName}
       />
     </>
   );

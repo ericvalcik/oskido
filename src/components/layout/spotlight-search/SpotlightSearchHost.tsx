@@ -27,11 +27,9 @@ const proxyInputStyle = {
 /**
  * Always-mounted, dependency-light Spotlight host.
  *
- * The actual search overlay (and its controller, which subscribes to the
- * iPod/Files/IE/Videos/Calendar/Contacts stores plus the full app registry)
- * is code-split and only loaded on first open. This host owns the pieces that
- * must exist before that point:
- *   - the global toggle listener (Cmd+Space / menu bar / Start menu),
+ * The actual search overlay (and its controller) is code-split and only loaded
+ * on first open. This host owns the pieces that must exist before that point:
+ *   - the global toggle listener (Cmd+Space / menu bar),
  *   - the hidden mobile proxy input that is focused inside the user gesture
  *     so the on-screen keyboard can transfer to the real input on open.
  */

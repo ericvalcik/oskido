@@ -2,15 +2,12 @@ import React from "react";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogFooter,
-  DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
 interface InputDialogProps {
@@ -49,10 +46,6 @@ export function InputDialog({
   showCancel = true,
 }: InputDialogProps) {
   const { t } = useTranslation();
-  const {
-    isWindowsTheme,
-    isMacOSTheme: isMacTheme,
-  } = useThemeFlags();
   const defaultSubmitLabel = submitLabel || t("common.dialog.save");
   const actionGroups = additionalActions.reduce<
     { left: typeof additionalActions; right: typeof additionalActions }
@@ -75,24 +68,10 @@ export function InputDialog({
   };
 
   const dialogContent = (
-    <div className={isWindowsTheme ? "p-2 px-4" : "p-4 px-6"}>
-      <p
-        className={cn(
-          "text-neutral-500 mb-2",
-          isWindowsTheme
-            ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-            : "font-geneva-12 text-[12px]"
-        )}
-        style={{
-          fontFamily: isWindowsTheme
-            ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-            : undefined,
-          fontSize: isWindowsTheme ? "11px" : undefined,
-        }}
-        id="dialog-description"
-      >
+    <div className="p-4 px-6">
+      <DialogDescription className="text-neutral-500 mb-2 font-geneva-12 text-[12px]">
         {description}
-      </p>
+      </DialogDescription>
       <Input
         autoFocus
         value={value}
@@ -103,18 +82,7 @@ export function InputDialog({
             handleSubmit();
           }
         }}
-        className={cn(
-          "shadow-none",
-          isWindowsTheme
-            ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-            : "font-geneva-12 text-[12px]"
-        )}
-        style={{
-          fontFamily: isWindowsTheme
-            ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-            : undefined,
-          fontSize: isWindowsTheme ? "11px" : undefined,
-        }}
+        className="shadow-none font-geneva-12 text-[12px]"
         disabled={isLoading}
       />
       {errorMessage && (
@@ -128,18 +96,7 @@ export function InputDialog({
                 variant={action.variant || "retro"}
                 onClick={action.onClick}
                 disabled={isLoading}
-                className={cn(
-                  "w-full sm:w-auto h-7",
-                  isWindowsTheme
-                    ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-                    : "font-geneva-12 text-[12px]"
-                )}
-                style={{
-                  fontFamily: isWindowsTheme
-                    ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-                    : undefined,
-                  fontSize: isWindowsTheme ? "11px" : undefined,
-                }}
+                className="w-full sm:w-auto h-7 font-geneva-12 text-[12px]"
               >
                 {action.label}
               </Button>
@@ -152,61 +109,26 @@ export function InputDialog({
                 variant={action.variant || "retro"}
                 onClick={action.onClick}
                 disabled={isLoading}
-                className={cn(
-                  "w-full sm:w-auto h-7",
-                  isWindowsTheme
-                    ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-                    : "font-geneva-12 text-[12px]"
-                )}
-                style={{
-                  fontFamily: isWindowsTheme
-                    ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-                    : undefined,
-                  fontSize: isWindowsTheme ? "11px" : undefined,
-                }}
+                className="w-full sm:w-auto h-7 font-geneva-12 text-[12px]"
               >
                 {action.label}
               </Button>
             ))}
           {showCancel && (
             <Button
-              variant={isMacTheme ? "secondary" : "retro"}
+              variant="secondary"
               onClick={() => onOpenChange(false)}
               disabled={isLoading}
-              className={cn(
-                "w-full sm:w-auto",
-                !isMacTheme && "h-7",
-                isWindowsTheme
-                  ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-                  : "font-geneva-12 text-[12px]"
-              )}
-              style={{
-                fontFamily: isWindowsTheme
-                  ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-                  : undefined,
-                fontSize: isWindowsTheme ? "11px" : undefined,
-              }}
+              className="w-full sm:w-auto font-geneva-12 text-[12px]"
             >
               {t("common.dialog.cancel")}
             </Button>
           )}
           <Button
-            variant={isMacTheme ? "default" : "retro"}
+            variant="default"
             onClick={handleSubmit}
             disabled={isLoading}
-            className={cn(
-              "w-full sm:w-auto",
-              !isMacTheme && "h-7",
-              isWindowsTheme
-                ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-                : "font-geneva-12 text-[12px]"
-            )}
-            style={{
-              fontFamily: isWindowsTheme
-                ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-                : undefined,
-              fontSize: isWindowsTheme ? "11px" : undefined,
-            }}
+            className="w-full sm:w-auto font-geneva-12 text-[12px]"
           >
             {isLoading ? t("common.dialog.adding") : defaultSubmitLabel}
           </Button>
@@ -218,33 +140,11 @@ export function InputDialog({
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
-        className={cn("max-w-[500px]", isWindowsTheme && "p-0 overflow-hidden")}
-        style={isWindowsTheme ? { fontSize: "11px" } : undefined}
+        className="max-w-[500px]"
         onKeyDown={(e: React.KeyboardEvent) => e.stopPropagation()}
       >
-        {isWindowsTheme ? (
-          <>
-            <DialogHeader>{title}</DialogHeader>
-            <div className="window-body">{dialogContent}</div>
-          </>
-        ) : isMacTheme ? (
-          <>
-            <DialogHeader>{title}</DialogHeader>
-            {dialogContent}
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle className="font-normal text-[16px]">
-                {title}
-              </DialogTitle>
-              <DialogDescription className="sr-only">
-                {description}
-              </DialogDescription>
-            </DialogHeader>
-            {dialogContent}
-          </>
-        )}
+        <DialogHeader>{title}</DialogHeader>
+        {dialogContent}
       </DialogContent>
     </Dialog>
   );

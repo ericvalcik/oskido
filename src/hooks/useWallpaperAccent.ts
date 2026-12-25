@@ -2,21 +2,14 @@ import { useEffect } from "react";
 import { useThemeStore } from "@/stores/useThemeStore";
 import { useWallpaper } from "@/hooks/useWallpaper";
 import { useCoverPaletteResult } from "@/hooks/useCoverPalette";
-import { useNowPlayingCover } from "@/hooks/useNowPlayingCover";
-import { useWeatherWallpaper } from "@/hooks/useWeatherWallpaper";
-import { useWeatherSimulationStore } from "@/stores/useWeatherSimulationStore";
-import { DEFAULT_ACCENT, getAccentChrome } from "@/themes/accents";
 import {
   normalizeWallpaperAccentColor,
   resolveWallpaperAccentFromPalette,
 } from "@/themes/wallpaperAccentColor";
 import {
   getDayNightGradientColors,
-  getWeatherGradientColors,
-  isCoverWallpaper,
+  getSampleableWallpaperSource,
   isDayNightGradientWallpaper,
-  isLyricsWallpaper,
-  isWeatherWallpaper,
 } from "@/utils/dynamicWallpaper";
 
 // The gradient drifts with wall-clock time, so re-derive its accent on a slow
@@ -33,69 +26,37 @@ const rgbToHex = ([r, g, b]: [number, number, number]): string =>
     .join("")}`;
 
 /**
- * Drives the `"wallpaper"` accent: when the active theme uses it, derive a
+ * Drives the `"wallpaper"` accent: when it is in use, derive a
  * representative color from the current wallpaper and feed it to the theme
  * store, which repaints the accent CSS vars.
  *
- * Image wallpapers (including shuffle photos) and the now-playing cover/lyrics
- * wallpapers sample a color via the same canvas palette-extraction the iPod
- * cover-art glow uses. The day/night and weather gradients — which have no
- * loadable image — derive their accent directly from the live gradient's main
- * (mid) color. Video wallpapers and load/CORS failures fall back to the theme's
- * classic look.
- *
- * Returns `weatherAccentActive` so the runner can mount the weather sub-runner
- * (which pulls in live weather, and therefore geolocation) only while the
- * weather wallpaper is actually driving the accent.
+ * Image wallpapers sample a color from the picture; the day/night gradient uses
+ * its live middle color. Load failures keep the classic look.
  */
-export function useWallpaperAccent(): { weatherAccentActive: boolean } {
-  const current = useThemeStore((s) => s.current);
-  const accent = useThemeStore(
-    (s) => s.accentByTheme[s.current] ?? DEFAULT_ACCENT
-  );
+export function useWallpaperAccent(): void {
+  const isWallpaperAccent = useThemeStore((s) => s.accent === "wallpaper");
   const setWallpaperAccentColor = useThemeStore(
     (s) => s.setWallpaperAccentColor
   );
-  const { currentWallpaper, wallpaperSource, isVideoWallpaper } =
-    useWallpaper();
-
-  const isWallpaperAccent =
-    getAccentChrome(current) !== null && accent === "wallpaper";
+  const { currentWallpaper, wallpaperSource } = useWallpaper();
 
   const isGradient = isDayNightGradientWallpaper(currentWallpaper);
-  const isWeather = isWeatherWallpaper(currentWallpaper);
-  const isCover = isCoverWallpaper(currentWallpaper);
-  const isLyrics = isLyricsWallpaper(currentWallpaper);
-  // Cover + lyrics wallpapers both tint from the now-playing album art, exactly
-  // like the Karaoke/lyrics cover-color path.
-  const isCoverBased = isCover || isLyrics;
-
-  const { coverUrl: nowPlayingCoverUrl } = useNowPlayingCover();
-
-  // Pick the image URL fed to the canvas palette extractor:
-  //  - cover / lyrics wallpaper → the now-playing album art
-  //  - image wallpapers (incl. shuffle photos) → the resolved wallpaper source
-  //  - gradient / weather / video / inactive → none (handled elsewhere/skipped)
-  let sampleUrl: string | null = null;
-  if (isWallpaperAccent && !isGradient && !isWeather) {
-    if (isCoverBased) {
-      sampleUrl = nowPlayingCoverUrl;
-    } else if (!isVideoWallpaper) {
-      sampleUrl = wallpaperSource || null;
-    }
-  }
+  // Dynamic descriptors (the gradient, or a shuffle that has not picked a photo
+  // yet) and unresolved custom wallpapers have no image to sample.
+  const sampleUrl = isWallpaperAccent
+    ? getSampleableWallpaperSource(wallpaperSource)
+    : null;
 
   const { palette, source, coverUrl } = useCoverPaletteResult(sampleUrl);
 
   useEffect(() => {
-    if (!isWallpaperAccent || isGradient || isWeather) return;
+    if (!isWallpaperAccent || isGradient) return;
     // Only act on a palette actually extracted from an image.
     if (source !== "cover" || !coverUrl) return;
     setWallpaperAccentColor(resolveWallpaperAccentFromPalette(palette));
   }, [
     isWallpaperAccent,
     isGradient,
-    isWeather,
     source,
     coverUrl,
     palette,
@@ -116,37 +77,4 @@ export function useWallpaperAccent(): { weatherAccentActive: boolean } {
     const id = window.setInterval(apply, GRADIENT_ACCENT_REFRESH_MS);
     return () => window.clearInterval(id);
   }, [isWallpaperAccent, isGradient, setWallpaperAccentColor]);
-
-  return { weatherAccentActive: isWallpaperAccent && isWeather };
-}
-
-/**
- * Weather wallpaper accent: derive the accent from the live weather gradient's
- * mid color, refreshed on the minute timer and whenever the live weather code
- * changes (so it tracks both the day → night drift and condition changes).
- *
- * Split into its own hook so the runner only subscribes to {@link
- * useWeatherWallpaper} — which triggers geolocation / a weather fetch — while
- * the weather wallpaper is actually driving the accent.
- */
-export function useWeatherWallpaperAccent() {
-  const setWallpaperAccentColor = useThemeStore(
-    (s) => s.setWallpaperAccentColor
-  );
-  const { weatherCode } = useWeatherWallpaper();
-  const simulatedWeatherCode = useWeatherSimulationStore(
-    (s) => s.simulatedWeatherCode
-  );
-  const effectiveCode = simulatedWeatherCode ?? weatherCode;
-
-  useEffect(() => {
-    const apply = () => {
-      const [, mid] = getWeatherGradientColors(effectiveCode, new Date());
-      setWallpaperAccentColor(normalizeWallpaperAccentColor(rgbToHex(mid)));
-    };
-
-    apply();
-    const id = window.setInterval(apply, GRADIENT_ACCENT_REFRESH_MS);
-    return () => window.clearInterval(id);
-  }, [effectiveCode, setWallpaperAccentColor]);
 }

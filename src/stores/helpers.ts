@@ -7,7 +7,7 @@ import { useShallow } from "zustand/react/shallow";
  * barrel that imported every major Zustand store, which dragged all of them
  * (and their transitive dependencies) into the entry chunk for any shell
  * component that needed a single helper. The per-store wrappers
- * (`useAppStoreShallow`, `useIpodStoreShallow`, …) are co-located with their
+ * (`useAppStoreShallow`, `useDisplaySettingsStoreShallow`, …) are co-located with their
  * stores instead — import them from the store module, e.g.
  * `import { useAppStoreShallow } from "@/stores/useAppStore"`.
  */

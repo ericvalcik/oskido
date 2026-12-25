@@ -14,8 +14,6 @@ export function FileListGridView(vm: FileListViewModel) {
     handleFileOpen,
     handleFileSelect,
     getDisplayName,
-    shouldShowThumbnail,
-    isImageFile,
     containerDragHandlers,
     itemDragHandlers,
   } = vm;
@@ -43,8 +41,6 @@ export function FileListGridView(vm: FileListViewModel) {
           onFileOpen={handleFileOpen}
           onFileSelect={handleFileSelect}
           getDisplayName={getDisplayName}
-          shouldShowThumbnail={shouldShowThumbnail}
-          isImageFile={isImageFile}
           {...itemDragHandlers}
         />
       ))}

@@ -1,6 +1,8 @@
 // Utility for resolving themed icon paths using a pre-generated manifest.
 // Generated manifest: public/icons/manifest.json
-// Initial implementation supports only the 'default' theme.
+// Icons come from the `macosx` set, then `default`, then a generic file icon.
+import { useEffect, useState } from "react";
+import { ICON_THEME } from "@/themes";
 import { abortableFetch } from "./abortableFetch";
 //
 // Note: Icon cache busting via ?v= query params was removed because:
@@ -8,11 +10,13 @@ import { abortableFetch } from "./abortableFetch";
 // 2. Prefetching now uses cache: 'reload' to bypass browser HTTP cache
 // 3. On updates, all caches are cleared before prefetching fresh icons
 
-export interface IconManifest {
+interface IconManifest {
   version: number;
   generatedAt: string;
   themes: Record<string, string[]>;
 }
+
+const GENERIC_ICON = "file.png";
 
 let manifestCache: IconManifest | null = null;
 let manifestPromise: Promise<IconManifest> | null = null;
@@ -37,79 +41,47 @@ async function loadManifest(): Promise<IconManifest> {
   return manifestPromise;
 }
 
+function pickIconPath(name: string, manifest = manifestCache): string {
+  // Until the manifest loads, assume the icon is in the set to avoid a flash.
+  if (!manifest || manifest.themes[ICON_THEME]?.includes(name)) {
+    return `/icons/${ICON_THEME}/${name}`;
+  }
+  if (manifest.themes.default?.includes(name)) {
+    return defaultIconPathForLogicalName(name);
+  }
+  // Saved files can name an icon that no longer ships.
+  return `/icons/${ICON_THEME}/${GENERIC_ICON}`;
+}
+
 /**
- * Clear the cached manifest to force a reload on next access.
- * Useful when themes or icons may have changed.
+ * Icon set folders that may appear in stored paths. The last three belonged to
+ * themes that no longer exist; files saved back then still point at them.
  */
-export function invalidateIconCache() {
-  manifestCache = null;
-  manifestPromise = null;
-}
+const ICON_SET_FOLDERS = ["default", ICON_THEME, "system7", "xp", "win98"];
 
-export interface GetIconPathOptions {
-  theme?: string | null;
-  fallbackTheme?: string; // usually 'default'
-  manifest?: IconManifest; // optional preloaded manifest
-}
-
-export function pickIconPath(
-  name: string,
-  { theme, fallbackTheme = "default", manifest }: GetIconPathOptions = {}
-): string {
-  // No theme provided: always fallback.
-  if (!theme) {
-    return `/icons/${fallbackTheme}/${name}`;
-  }
-  // If theme explicitly equals fallback, just return fallback path.
-  if (theme === fallbackTheme) {
-    return `/icons/${fallbackTheme}/${name}`;
-  }
-  const m = manifestCache || manifest; // allow pre-supplied
-  // If manifest not yet loaded, optimistically return themed path to avoid flash.
-  if (!m) {
-    return `/icons/${theme}/${name}`;
-  }
-  if (m.themes[theme] && m.themes[theme].includes(name)) {
-    return `/icons/${theme}/${name}`;
-  }
-  // Fallback if manifest knows the theme or icon missing.
-  return `/icons/${fallbackTheme}/${name}`;
-}
-
-// React helper hook (lazy, no suspense) to resolve icon path.
-// Usage: const path = useIconPath('videos.png', theme);
-import { useEffect, useState } from "react";
 // --- Legacy-aware resolver ---
 // Accepts legacy stored values like /icons/file-text.png (no theme segment) or
 // themed paths (/icons/default/file-text.png) or plain logical names (file-text.png).
-export function resolveIconLegacyAware(
-  iconOrName: string,
-  theme?: string | null
-): string {
+export function resolveIconLegacyAware(iconOrName: string): string {
   // Pass through absolute/remote URLs & data/blob URIs
   if (/^(https?:|data:|blob:|\/\/)/i.test(iconOrName)) {
     return iconOrName;
   }
-  // If it's already a full /icons/... path, try to reduce to relative name & re-theme.
+  // If it's already a full /icons/... path, try to reduce to a relative name.
   if (iconOrName.startsWith("/icons/")) {
     const rest = iconOrName.slice("/icons/".length); // e.g. default/file.png OR file.png OR macpaint/brush.png
     const parts = rest.split("/");
     const maybeTheme = parts[0];
-    // Known themes (even before manifest loads). Include 'default'.
-    const KNOWN_THEMES = ["default", "macosx", "system7", "xp", "win98"];
-    const m = manifestCache;
-    const isKnownTheme =
-      (m && m.themes[maybeTheme]) || KNOWN_THEMES.includes(maybeTheme);
-    if (isKnownTheme) {
+    if (ICON_SET_FOLDERS.includes(maybeTheme)) {
       const relative = parts.slice(1).join("/");
-      if (!relative) return iconOrName; // nothing after theme
-      return pickIconPath(relative, { theme });
+      if (!relative) return iconOrName; // nothing after the folder
+      return pickIconPath(relative);
     }
-    // Not a known theme folder; treat whole rest as a logical name (already relative).
-    return pickIconPath(rest, { theme });
+    // Not an icon set folder; treat whole rest as a logical name (already relative).
+    return pickIconPath(rest);
   }
   // Otherwise treat as relative logical name.
-  return pickIconPath(iconOrName, { theme });
+  return pickIconPath(iconOrName);
 }
 
 export function normalizeSameOriginIconPath(src: string): string | null {
@@ -138,8 +110,8 @@ export function normalizeSameOriginIconPath(src: string): string | null {
   }
 }
 
-export function defaultIconPathForLogicalName(logicalName: string): string {
-  return pickIconPath(logicalName, { theme: "default" });
+function defaultIconPathForLogicalName(logicalName: string): string {
+  return `/icons/default/${logicalName}`;
 }
 
 export function getIconRecoveryCandidates(
@@ -180,9 +152,10 @@ export async function createCachedIconObjectUrl(
   }
 }
 
-export function useIconPath(name: string, theme?: string | null) {
-  // Start with an optimistic themed path (or fallback) to prevent flash.
-  const [path, setPath] = useState(pickIconPath(name, { theme }));
+/** React hook (lazy, no suspense) that resolves an icon name to its path. */
+export function useIconPath(name: string) {
+  // Start with an optimistic path to prevent flash.
+  const [path, setPath] = useState(pickIconPath(name));
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -190,7 +163,7 @@ export function useIconPath(name: string, theme?: string | null) {
         const m = await loadManifest();
         if (cancelled) return;
         // Re-evaluate with manifest; may fallback if icon not present.
-        setPath(pickIconPath(name, { theme, manifest: m }));
+        setPath(pickIconPath(name, m));
       } catch {
         // ignore; optimistic path already set
       }
@@ -198,6 +171,6 @@ export function useIconPath(name: string, theme?: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [name, theme]);
+  }, [name]);
   return path;
 }

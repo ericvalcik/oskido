@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { useAppStore } from "@/stores/useAppStore";
 
 import type {
   ViewType,
@@ -35,8 +34,6 @@ interface FinderStoreState {
     instanceId: string,
     updates: Partial<Omit<FinderInstance, "instanceId">>
   ) => void;
-  getInstance: (instanceId: string) => FinderInstance | null;
-  getForegroundInstance: () => FinderInstance | null;
 }
 
 const STORE_NAME = "ryos:finder";
@@ -64,12 +61,9 @@ export const useFinderStore = create<FinderStoreState>()(
       getDefaultViewTypeForPath: (path) => {
         if (path === "/") return "large";
         if (path.startsWith("/Images")) return "large";
-        if (path.startsWith("/Videos")) return "large";
         if (path.startsWith("/Applications")) return "large";
-        if (path.startsWith("/Applets")) return "large";
         if (path.startsWith("/Trash")) return "large";
         if (path.startsWith("/Documents")) return "list";
-        if (path.startsWith("/Music")) return "large";
         return "list";
       },
 
@@ -118,20 +112,6 @@ export const useFinderStore = create<FinderStoreState>()(
           };
         }),
 
-      getInstance: (instanceId) => {
-        return get().instances[instanceId] || null;
-      },
-
-      getForegroundInstance: () => {
-        const appStore = useAppStore.getState();
-        const foregroundInstance = appStore.getForegroundInstance();
-
-        if (!foregroundInstance || foregroundInstance.appId !== "finder") {
-          return null;
-        }
-
-        return get().instances[foregroundInstance.instanceId] || null;
-      },
     }),
     {
       name: STORE_NAME,

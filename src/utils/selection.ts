@@ -1,9 +1,9 @@
-export interface SelectionModifierState {
+interface SelectionModifierState {
   shiftKey: boolean;
   toggleKey: boolean;
 }
 
-export interface MultiSelectionRequest<Id extends string> {
+interface MultiSelectionRequest<Id extends string> {
   orderedIds: Id[];
   currentSelectedIds: Id[];
   clickedId: Id;
@@ -11,7 +11,7 @@ export interface MultiSelectionRequest<Id extends string> {
   modifiers: SelectionModifierState;
 }
 
-export interface MultiSelectionResult<Id extends string> {
+interface MultiSelectionResult<Id extends string> {
   selectedIds: Id[];
   anchorId: Id | null;
   primaryId: Id | null;
@@ -22,7 +22,7 @@ export interface SelectionPoint {
   y: number;
 }
 
-export interface SelectionRect {
+interface SelectionRect {
   left: number;
   top: number;
   right: number;

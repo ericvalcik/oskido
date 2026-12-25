@@ -2,7 +2,7 @@
  * Fetch wrapper with timeout, abort support, and optional retry logic
  */
 
-export interface AbortableFetchOptions extends RequestInit {
+interface AbortableFetchOptions extends RequestInit {
   /** Timeout in milliseconds (default: 30000) */
   timeout?: number;
   /** Whether non-2xx responses should throw errors (default: true) */

@@ -1,7 +1,7 @@
 import type React from "react";
 
 export function createDockTrashHandlers(
-  removeFileItem: (path: string) => void,
+  moveToTrash: (path: string) => void,
   setIsDraggingOverTrash: (over: boolean) => void,
 ) {
   const handleTrashDragOver = (e: React.DragEvent<HTMLButtonElement>) => {
@@ -22,10 +22,8 @@ export function createDockTrashHandlers(
     try {
       const data = e.dataTransfer.getData("application/json");
       if (data) {
-        const parsed = JSON.parse(data);
-        if (parsed.path && parsed.path.startsWith("/Desktop/")) {
-          removeFileItem(parsed.path);
-        }
+        const { path } = JSON.parse(data);
+        if (path) moveToTrash(path);
       }
     } catch (err) {
       console.warn("[Dock] Failed to handle trash drop:", err);

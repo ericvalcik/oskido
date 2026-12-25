@@ -16,7 +16,6 @@ type SpotlightResultsSingleColumnProps = Pick<
   | "iconPx"
   | "subtitleColor"
   | "isMobile"
-  | "isMacOSTheme"
   | "getSelectedBg"
   | "getSelectedTextColor"
   | "activateResult"
@@ -35,13 +34,10 @@ export function SpotlightResultsSingleColumn({
   iconPx,
   subtitleColor,
   isMobile,
-  isMacOSTheme,
   getSelectedBg,
   getSelectedTextColor,
   activateResult,
 }: SpotlightResultsSingleColumnProps) {
-  const thumbnailBorderRadius = isMacOSTheme ? "3px" : "1px";
-
   return (
     <div
       ref={listRef}
@@ -53,21 +49,19 @@ export function SpotlightResultsSingleColumn({
     >
       {groupedResults.map((group) => (
         <div key={group.type}>
-          {group.type !== "ai" && (
-            <div
-              className="spotlight-section-header select-none"
-              style={{
-                padding: isMobile ? "6px 12px 2px" : "4px 12px 2px",
-                fontSize: sectionFontSize,
-                fontWeight: "normal",
-                color: "rgba(0,0,0,0.4)",
-                fontFamily,
-                lineHeight: "1.3",
-              }}
-            >
-              {t(group.items[0]?.sectionLabel || getSectionKey(group.type))}
-            </div>
-          )}
+          <div
+            className="spotlight-section-header select-none"
+            style={{
+              padding: isMobile ? "6px 12px 2px" : "4px 12px 2px",
+              fontSize: sectionFontSize,
+              fontWeight: "normal",
+              color: "rgba(0,0,0,0.4)",
+              fontFamily,
+              lineHeight: "1.3",
+            }}
+          >
+            {t(group.items[0]?.sectionLabel || getSectionKey(group.type))}
+          </div>
 
           {group.items.map((result) => {
             const isSelected = result.globalIndex === selectedIndex;
@@ -93,14 +87,10 @@ export function SpotlightResultsSingleColumn({
                 onClick={() => activateResult(result.action)}
                 onMouseEnter={() => setSelectedIndex(result.globalIndex)}
               >
-                <SpotlightResultIcon
-                  result={result}
-                  iconPx={iconPx}
-                  thumbnailBorderRadius={thumbnailBorderRadius}
-                />
+                <SpotlightResultIcon result={result} iconPx={iconPx} />
                 <span className="truncate">
                   {result.title}
-                  {result.subtitle && result.type !== "ai" && (
+                  {result.subtitle && (
                     <span
                       className="spotlight-row-subtitle"
                       style={{

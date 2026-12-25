@@ -4,7 +4,7 @@
  * the user comes back.
  */
 
-export interface VisibilityGatedIntervalOptions {
+interface VisibilityGatedIntervalOptions {
   /**
    * Override visibility detection (mainly for tests). Defaults to
    * `document.visibilityState === "visible"`, or always-visible when no

@@ -10,7 +10,7 @@ import {
 import { HelpDialog } from "@/components/dialogs/HelpDialog";
 import { AboutDialog } from "@/components/dialogs/AboutDialog";
 import { ShareItemDialog } from "@/components/dialogs/ShareItemDialog";
-import { generateAppShareUrl } from "@/utils/sharedUrl";
+import { canShareApps } from "@/utils/sharedUrl";
 import { useAppStoreShallow } from "@/stores/useAppStore";
 import { getTranslatedAppName } from "@/utils/i18n";
 import { useTranslatedHelpItems } from "@/hooks/useTranslatedHelpItems";
@@ -78,12 +78,14 @@ export function FinderAppMenu() {
           </MenubarItem>
 
           {/* Share App */}
-          <MenubarItem
-            onSelect={() => setIsShareDialogOpen(true)}
-            className="text-md h-6 px-3"
-          >
-            {t("common.menu.shareApp")}
-          </MenubarItem>
+          {canShareApps() && (
+            <MenubarItem
+              onSelect={() => setIsShareDialogOpen(true)}
+              className="text-md h-6 px-3"
+            >
+              {t("common.menu.shareApp")}
+            </MenubarItem>
+          )}
 
           <MenubarSeparator className="h-[2px] bg-black my-1" />
 
@@ -127,10 +129,8 @@ export function FinderAppMenu() {
       <ShareItemDialog
         isOpen={isShareDialogOpen}
         onClose={() => setIsShareDialogOpen(false)}
-        itemType="App"
-        itemIdentifier="finder"
-        title={translatedFinderName}
-        generateShareUrl={generateAppShareUrl}
+        appId="finder"
+        appName={translatedFinderName}
       />
     </>
   );

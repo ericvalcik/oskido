@@ -1,6 +1,6 @@
 import { useReducer, useEffect } from "react";
 
-export const DEFAULT_COVER_PALETTE = [
+const DEFAULT_COVER_PALETTE = [
   "#274754",
   "#9c2b2b",
   "#e07c4c",
@@ -10,9 +10,9 @@ export const DEFAULT_COVER_PALETTE = [
   "#ffffff",
 ];
 
-export type CoverPaletteSource = "default" | "cover";
+type CoverPaletteSource = "default" | "cover";
 
-export interface CoverPaletteResult {
+interface CoverPaletteResult {
   palette: string[];
   source: CoverPaletteSource;
   coverUrl: string | null;
@@ -291,8 +291,4 @@ export function useCoverPaletteResult(coverUrl: string | null): CoverPaletteResu
   }, [coverUrl]);
 
   return state;
-}
-
-export function useCoverPalette(coverUrl: string | null): string[] {
-  return useCoverPaletteResult(coverUrl).palette;
 }

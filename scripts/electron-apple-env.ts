@@ -1,14 +1,13 @@
 /**
  * Load Apple signing + notarization env for electron-builder from .env.local.
  *
- * .env.local (ryOS convention):
+ * .env.local:
  *   APPLE_CERTIFICATE            -> CSC_LINK (base64 .p12)
  *   APPLE_CERTIFICATE_PASSWORD   -> CSC_KEY_PASSWORD
  *   APPLE_SIGNING_IDENTITY       -> CSC_NAME
  *   APPLE_API_KEY                -> Key ID when APPLE_API_KEY_PATH is set
  *   APPLE_API_KEY_PATH           -> path to .p8 (electron-builder APPLE_API_KEY)
  *   APPLE_API_ISSUER             -> issuer UUID
- *   EVS_ACCOUNT_NAME, EVS_PASSWD  -> Castlabs EVS (production Widevine VMP signing)
  *
  * electron-builder also accepts APPLE_API_KEY_ID directly.
  */

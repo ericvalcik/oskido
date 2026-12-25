@@ -79,29 +79,18 @@ const MenubarTrigger = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.Trigger>>;
   }
 ) => {
-  const { isWindowsTheme, isSystem7Theme, isMacOSTheme } = useThemeFlags()
-
   // Theme-specific styles for the trigger
   const themeStyles: React.CSSProperties = {
-    ...(isMacOSTheme && {
-      textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-    }),
+    textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
   }
 
   // Theme-specific classes
   const themeClasses = cn(
     // Base styles - h-full + self-stretch ensures trigger fills parent height (works with both CSS var and the desktop shell's 32px)
     "flex cursor-default select-none items-center h-full self-stretch px-2 text-md font-medium outline-none",
-    // Windows themes: plain text style, no background changes, add menubar-trigger class for CSS override
-    isWindowsTheme && "rounded-none menubar-trigger",
-    // System 7: black background, white text when open
-    // Explicitly clear state when closed to prevent lingering styles (overrides focus states)
-    isSystem7Theme && "rounded-none data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)] data-[state=closed]:!bg-transparent data-[state=closed]:!text-inherit",
     // macOS X: blue background (matches menu selection color), white text when open
     // Explicitly clear state when closed to prevent lingering styles (use !important to override focus states)
-    isMacOSTheme && "rounded-none data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)] data-[state=closed]:!bg-transparent data-[state=closed]:!text-inherit",
-    // Default/other themes
-    !isWindowsTheme && !isSystem7Theme && !isMacOSTheme && "rounded-sm data-[state=open]:bg-accent data-[state=open]:text-accent-foreground",
+    "rounded-none data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)] data-[state=closed]:!bg-transparent data-[state=closed]:!text-inherit",
     className
   )
 
@@ -128,40 +117,25 @@ const MenubarSubTrigger = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.SubTrigger>>
   }
 ) => {
-  const { isWindowsTheme, isMacOSTheme, isSystem7Theme, isAquaGlass } = useThemeFlags()
+  const { isAquaGlass } = useThemeFlags()
 
   return (
     <MenubarPrimitive.SubTrigger
       ref={ref}
       className={cn(
         "flex cursor-default gap-2 select-none items-center px-2 py-1.5 text-sm outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        // Theme-specific hover/focus styles
-        isSystem7Theme && "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)] mx-0",
-        isMacOSTheme && "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)]",
-        !isSystem7Theme && !isMacOSTheme && "rounded-sm focus:bg-accent data-[state=open]:bg-accent",
+        "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)]",
         inset && "pl-8",
         className
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize:
-          isWindowsTheme || isMacOSTheme
-            ? isMacOSTheme
-              ? "var(--os-menu-subtrigger-font-size) !important"
-              : "var(--os-menu-subtrigger-font-size)"
-            : undefined,
-        ...(isSystem7Theme && {
-          padding: "2px 12px",
-          margin: "0",
-        }),
-        ...(isMacOSTheme && {
-          borderRadius: "0px",
-          padding: isAquaGlass ? "4px 10px" : "6px 12px 6px 16px",
-          margin: "1px 0",
-          WebkitFontSmoothing: "antialiased",
-          textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-        }),
+        fontFamily: "var(--os-font-ui)",
+        fontSize: "var(--os-menu-subtrigger-font-size) !important",
+        borderRadius: "0px",
+        padding: isAquaGlass ? "4px 10px" : "6px 12px 6px 16px",
+        margin: "1px 0",
+        WebkitFontSmoothing: "antialiased",
+        textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
       }}
       {...props}
     >
@@ -182,7 +156,7 @@ const MenubarSubContent = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.SubContent>>;
   }
 ) => {
-  const { isMacOSTheme, isAquaGlass } = useThemeFlags()
+  const { isAquaGlass } = useThemeFlags()
   const isMobile = useMediaQuery("(max-width: 768px)")
 
   return (
@@ -198,17 +172,15 @@ const MenubarSubContent = (
           className
         )}
         style={{
-          ...(isMacOSTheme && {
-            border: "none",
-            borderRadius: "0px",
-            background: "var(--os-pinstripe-window)",
-            // Aqua Glass gets its translucency from the frosted background in
-            // themes.css; an inline opacity would block the open/close fade.
-            ...(isAquaGlass ? {} : { opacity: "0.92" }),
-            boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
-            padding: "4px 0px",
-            ...(isMobile ? {} : { minWidth: "180px" }),
-          }),
+          border: "none",
+          borderRadius: "0px",
+          background: "var(--os-pinstripe-window)",
+          // Aqua Glass gets its translucency from the frosted background in
+          // themes.css; an inline opacity would block the open/close fade.
+          ...(isAquaGlass ? {} : { opacity: "0.92" }),
+          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
+          padding: "4px 0px",
+          ...(isMobile ? {} : { minWidth: "180px" }),
           ...(isMobile && { minWidth: "unset" }),
           ...style,
         }}
@@ -232,7 +204,7 @@ const MenubarContent = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.Content>>;
   }
 ) => {
-  const { isMacOSTheme, isAquaGlass } = useThemeFlags()
+  const { isAquaGlass } = useThemeFlags()
   const isMobile = useMediaQuery("(max-width: 768px)")
   const isSwitching = React.use(MenubarSwitchingContext)
 
@@ -261,17 +233,15 @@ const MenubarContent = (
           className
         )}
         style={{
-          ...(isMacOSTheme && {
-            border: "none",
-            borderRadius: "0px",
-            background: "var(--os-pinstripe-window)",
-            // Aqua Glass gets its translucency from the frosted background in
-            // themes.css; an inline opacity would block the open/close fade.
-            ...(isAquaGlass ? {} : { opacity: "0.92" }),
-            boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
-            padding: "4px 0px",
-            ...(isMobile ? {} : { minWidth: style?.minWidth ?? "180px" }),
-          }),
+          border: "none",
+          borderRadius: "0px",
+          background: "var(--os-pinstripe-window)",
+          // Aqua Glass gets its translucency from the frosted background in
+          // themes.css; an inline opacity would block the open/close fade.
+          ...(isAquaGlass ? {} : { opacity: "0.92" }),
+          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
+          padding: "4px 0px",
+          ...(isMobile ? {} : { minWidth: style?.minWidth ?? "180px" }),
           ...(isMobile && { minWidth: "unset" }),
           ...style,
         }}
@@ -293,41 +263,26 @@ const MenubarItem = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.Item>>
   }
 ) => {
-  const { isWindowsTheme, isMacOSTheme, isSystem7Theme, isAquaGlass } = useThemeFlags()
+  const { isAquaGlass } = useThemeFlags()
 
   return (
     <MenubarPrimitive.Item
       ref={ref}
       className={cn(
         "relative flex cursor-default select-none items-center gap-2 px-2 py-1.5 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0",
-        // Theme-specific hover/focus styles
-        isSystem7Theme && "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] mx-0",
-        isMacOSTheme && "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)]",
-        !isSystem7Theme && !isMacOSTheme && "rounded-sm focus:bg-accent focus:text-accent-foreground",
+        "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)]",
         inset && "pl-8",
         className,
         "data-[state=checked]:!bg-transparent data-[state=checked]:text-foreground"
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize:
-          isWindowsTheme || isMacOSTheme
-            ? isMacOSTheme
-              ? "var(--os-menu-item-font-size) !important"
-              : "var(--os-menu-item-font-size)"
-            : undefined,
-        ...(isSystem7Theme && {
-          padding: "2px 12px",
-          margin: "0",
-        }),
-        ...(isMacOSTheme && {
-          borderRadius: "0px",
-          padding: isAquaGlass ? "4px 10px" : "6px 12px 6px 16px",
-          margin: "1px 0",
-          WebkitFontSmoothing: "antialiased",
-          textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-        }),
+        fontFamily: "var(--os-font-ui)",
+        fontSize: "var(--os-menu-item-font-size) !important",
+        borderRadius: "0px",
+        padding: isAquaGlass ? "4px 10px" : "6px 12px 6px 16px",
+        margin: "1px 0",
+        WebkitFontSmoothing: "antialiased",
+        textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
       }}
       {...props}
     />
@@ -346,45 +301,23 @@ const MenubarCheckboxItem = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.CheckboxItem>>;
   }
 ) => {
-  const {
-    isWindowsTheme,
-    isMacOSTheme,
-    isSystem7Theme,
-    isAquaMenuChrome,
-  } = useThemeFlags()
-
   return (
     <MenubarPrimitive.CheckboxItem
       ref={ref}
       className={cn(
         "relative flex cursor-default select-none items-center py-1.5 pl-8 pr-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-        // Theme-specific hover/focus styles
-        isSystem7Theme && "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] hover:bg-[var(--os-color-selection-bg)] hover:text-[var(--os-color-selection-text)] mx-0",
-        isMacOSTheme && "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] hover:bg-[var(--os-color-selection-bg)] hover:text-[var(--os-color-selection-text)]",
-        !isSystem7Theme && !isMacOSTheme && "rounded-sm focus:bg-accent focus:text-accent-foreground hover:bg-accent hover:text-accent-foreground",
+        "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] hover:bg-[var(--os-color-selection-bg)] hover:text-[var(--os-color-selection-text)]",
         className,
         "data-[state=checked]:text-foreground"
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize:
-          isWindowsTheme || isMacOSTheme
-            ? isMacOSTheme
-              ? "var(--os-menu-item-font-size) !important"
-              : "var(--os-menu-item-font-size)"
-            : undefined,
-        ...(!isAquaMenuChrome && {
-          padding: "2px 12px 2px 32px",
-          margin: "0",
-        }),
-        ...(isMacOSTheme && {
-          borderRadius: "0px",
-          padding: "6px 12px 6px 32px",
-          margin: "1px 0",
-          WebkitFontSmoothing: "antialiased",
-          textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-        }),
+        fontFamily: "var(--os-font-ui)",
+        fontSize: "var(--os-menu-item-font-size) !important",
+        borderRadius: "0px",
+        padding: "6px 12px 6px 32px",
+        margin: "1px 0",
+        WebkitFontSmoothing: "antialiased",
+        textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
       }}
       checked={checked}
       {...props}
@@ -410,45 +343,23 @@ const MenubarRadioItem = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.RadioItem>>;
   }
 ) => {
-  const {
-    isWindowsTheme,
-    isMacOSTheme,
-    isSystem7Theme,
-    isAquaMenuChrome,
-  } = useThemeFlags()
-
   return (
     <MenubarPrimitive.RadioItem
       ref={ref}
       className={cn(
         "relative flex cursor-default select-none items-center py-1.5 pl-8 pr-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-        // Theme-specific hover/focus styles
-        isSystem7Theme && "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] hover:bg-[var(--os-color-selection-bg)] hover:text-[var(--os-color-selection-text)] mx-0",
-        isMacOSTheme && "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] hover:bg-[var(--os-color-selection-bg)] hover:text-[var(--os-color-selection-text)]",
-        !isSystem7Theme && !isMacOSTheme && "rounded-sm focus:bg-accent focus:text-accent-foreground hover:bg-accent hover:text-accent-foreground",
+        "rounded-none focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] hover:bg-[var(--os-color-selection-bg)] hover:text-[var(--os-color-selection-text)]",
         className,
         "data-[state=checked]:text-foreground"
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize:
-          isWindowsTheme || isMacOSTheme
-            ? isMacOSTheme
-              ? "var(--os-menu-item-font-size) !important"
-              : "var(--os-menu-item-font-size)"
-            : undefined,
-        ...(!isAquaMenuChrome && {
-          padding: "2px 12px 2px 32px",
-          margin: "0",
-        }),
-        ...(isMacOSTheme && {
-          borderRadius: "0px",
-          padding: "6px 12px 6px 32px",
-          margin: "1px 0",
-          WebkitFontSmoothing: "antialiased",
-          textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-        }),
+        fontFamily: "var(--os-font-ui)",
+        fontSize: "var(--os-menu-item-font-size) !important",
+        borderRadius: "0px",
+        padding: "6px 12px 6px 32px",
+        margin: "1px 0",
+        WebkitFontSmoothing: "antialiased",
+        textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
       }}
       {...props}
     >
@@ -474,8 +385,6 @@ const MenubarLabel = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.Label>>
   }
 ) => {
-  const { isWindowsTheme, isMacOSTheme } = useThemeFlags()
-
   return (
     <MenubarPrimitive.Label
       ref={ref}
@@ -485,9 +394,7 @@ const MenubarLabel = (
         className
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize: isWindowsTheme ? "var(--os-menu-item-font-size)" : undefined,
+        fontFamily: "var(--os-font-ui)",
       }}
       {...props}
     />
@@ -504,25 +411,18 @@ const MenubarSeparator = (
     ref?: React.Ref<React.ElementRef<typeof MenubarPrimitive.Separator>>;
   }
 ) => {
-  const { isSystem7Theme, isMacOSTheme } = useThemeFlags()
-
   return (
     <MenubarPrimitive.Separator
       ref={ref}
       className={cn(
         className,
-        "-mx-1 my-1 h-[1px] border-b-0",
-        !isMacOSTheme && "border-t border-muted",
-        isSystem7Theme && "border-dotted",
-        !isSystem7Theme && !isMacOSTheme && "border-solid"
+        "-mx-1 my-1 h-[1px] border-b-0"
       )}
       style={{
-        ...(isMacOSTheme && {
-          backgroundColor: "rgba(0, 0, 0, 0.15)",
-          border: "none",
-          margin: "4px 0",
-          height: "1px",
-        }),
+        backgroundColor: "rgba(0, 0, 0, 0.15)",
+        border: "none",
+        margin: "4px 0",
+        height: "1px",
       }}
       {...props}
     />

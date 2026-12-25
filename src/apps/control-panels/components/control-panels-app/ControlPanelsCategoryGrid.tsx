@@ -41,7 +41,6 @@ export function ControlPanelsCategoryGrid({
         "control-panels-category-grid",
         spotlightActive && "control-panels-category-grid--searching"
       )}
-      role="list"
     >
       {visibleSections.map(({ section, categories }) => (
         <section
@@ -66,7 +65,6 @@ export function ControlPanelsCategoryGrid({
               <button
                 key={category.id}
                 type="button"
-                role="listitem"
                 className={cn(
                   "control-panels-category-item p-0",
                   isMatch && "is-spotlight-match",
@@ -77,11 +75,6 @@ export function ControlPanelsCategoryGrid({
                 <span className="control-panels-category-icon-shell">
                   <ThemedIcon
                     name={category.icon}
-                    // The category artwork is the macOS System Preferences icon
-                    // set (the only complete set); the unified layout reuses it
-                    // across every theme so the grid never falls back to broken
-                    // images on System 7 / Windows where these assets are absent.
-                    themeOverride="macosx"
                     alt={t(category.labelKey)}
                     className="control-panels-category-icon"
                     draggable={false}

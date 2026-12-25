@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useMemo,
   useReducer,
@@ -10,15 +9,13 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import type { AppId } from "@/config/appRegistry";
 import { useAppStoreShallow } from "@/stores/useAppStore";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import type { SwitcherApp } from "@/components/layout/AppSwitcher";
 import {
-  emitAppUpdate,
   onAppLaunchRequest,
   requestAppLaunch,
   toggleSpotlightSearch,
 } from "@/utils/appEventBus";
-import { useDashboardShellTriggers } from "@/hooks/useDashboardShellTriggers";
+import { useShellTriggers } from "@/hooks/useShellTriggers";
 import {
   prefetchAppChunk,
   prefetchLikelyAppChunks,
@@ -66,8 +63,6 @@ export function useAppManager({ apps }: AppManagerProps) {
     [openInstanceIdsKey]
   );
 
-  const { isWindowsTheme } = useThemeFlags();
-
   const [crashedInstanceIds, setCrashedInstanceIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -77,7 +72,7 @@ export function useAppManager({ apps }: AppManagerProps) {
     ? crashedInstanceIds.has(foregroundInstanceId)
     : false;
   const showDesktopMenuBar =
-    isWindowsTheme || !hasForegroundApp || exposeMode || isForegroundAppCrashed;
+    !hasForegroundApp || exposeMode || isForegroundAppCrashed;
 
   const [isInitialMount, setIsInitialMount] = useState(true);
   const [isExposeViewOpen, setIsExposeViewOpen] = useState(false);
@@ -174,10 +169,7 @@ export function useAppManager({ apps }: AppManagerProps) {
   }, []);
 
   useEffect(() => {
-    const routeAction = resolveInitialRoute(
-      window.location.pathname,
-      window.location.search
-    );
+    const routeAction = resolveInitialRoute(window.location.pathname);
 
     if (!routeAction) {
       return;
@@ -253,73 +245,23 @@ export function useAppManager({ apps }: AppManagerProps) {
     ) => {
       const { appId, initialPath, initialData } = event.detail;
 
-      const existingInstance = Object.values(instancesRef.current).find(
-        (instance) => instance.appId === appId && instance.isOpen
-      );
-
-      const instanceId = launchAppRef.current(appId, initialData);
+      launchAppRef.current(appId, initialData);
 
       if (initialPath) {
         localStorage.setItem(`ryos:app:${appId}:initial-path`, initialPath);
-      }
-
-      if (
-        existingInstance &&
-        initialData &&
-        instanceId === existingInstance.instanceId
-      ) {
-        emitAppUpdate({ appId, instanceId, initialData });
       }
     };
 
     return onAppLaunchRequest(handleAppLaunch);
   }, []);
 
-  const toggleDashboard = useCallback(() => {
-    const insts = instancesRef.current;
-    const dashboardInstance = Object.values(insts).find(
-      (inst) => inst.appId === "dashboard" && inst.isOpen
-    );
-    if (dashboardInstance) {
-      closeAppInstance(dashboardInstance.instanceId);
-    } else {
-      launchAppRef.current("dashboard");
-    }
-  }, [closeAppInstance]);
-
-  const closeDashboardIfOpen = useCallback(() => {
-    const insts = instancesRef.current;
-    const dashboardInstance = Object.values(insts).find(
-      (inst) => inst.appId === "dashboard" && inst.isOpen
-    );
-    if (dashboardInstance) {
-      closeAppInstance(dashboardInstance.instanceId);
-    }
-  }, [closeAppInstance]);
-
-  const closeOverlaysForSpotlight = useCallback(() => {
-    setIsExposeViewOpen(false);
-    closeDashboardIfOpen();
-  }, [closeDashboardIfOpen]);
-
-  useDashboardShellTriggers({
-    closeDashboardIfOpen,
-    toggleExposeFromKeyboard: () => {
-      setIsExposeViewOpen((prev) => !prev);
-    },
-    toggleExposeFromEvent: () => {
-      setIsExposeViewOpen((prev) => !prev);
-    },
-    toggleDashboardFromKeyboard: () => {
+  useShellTriggers({
+    toggleExpose: () => setIsExposeViewOpen((prev) => !prev),
+    toggleSpotlight: () => {
       setIsExposeViewOpen(false);
-      toggleDashboard();
-    },
-    toggleSpotlightFromKeyboard: () => {
-      setIsExposeViewOpen(false);
-      closeDashboardIfOpen();
       toggleSpotlightSearch();
     },
-    closeOverlaysForSpotlightEvent: closeOverlaysForSpotlight,
+    onSpotlightToggled: () => setIsExposeViewOpen(false),
   });
 
   useAppManagerKeyboardShortcuts(

@@ -6,7 +6,7 @@
  * is not (Safari/Firefox), we assume a good connection and allow prefetch.
  */
 
-export interface ConnectionLike {
+interface ConnectionLike {
   saveData?: boolean;
   effectiveType?: string;
 }
@@ -20,7 +20,7 @@ type NavigatorWithConnection = Navigator & {
 /**
  * Read the active connection info, if the browser exposes it.
  */
-export function getConnection(): ConnectionLike | undefined {
+function getConnection(): ConnectionLike | undefined {
   if (typeof navigator === "undefined") return undefined;
   const nav = navigator as NavigatorWithConnection;
   return nav.connection ?? nav.mozConnection ?? nav.webkitConnection;

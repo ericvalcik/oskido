@@ -1,9 +1,9 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 const DEFAULT_DELAY_MS = 500;
 const DEFAULT_MOVE_THRESHOLD_PX = 10;
 
-export type PointerLongPressBindings = {
+type PointerLongPressBindings = {
   onMouseDown: (e: React.MouseEvent) => void;
   onMouseMove: (e: React.MouseEvent) => void;
   onMouseUp: () => void;
@@ -16,7 +16,7 @@ export type PointerLongPressBindings = {
   consumeClickIfLongPressFired: () => boolean;
 };
 
-export type PointerLongPressEvent = {
+type PointerLongPressEvent = {
   clientX: number;
   clientY: number;
   target: EventTarget | null;
@@ -55,6 +55,12 @@ export function usePointerLongPress(
     clearTimer();
     startPosRef.current = null;
   }, [clearTimer]);
+
+  // The browser sends no mouse moves during a native drag, only `dragstart`
+  useEffect(() => {
+    window.addEventListener("dragstart", cancel, true);
+    return () => window.removeEventListener("dragstart", cancel, true);
+  }, [cancel]);
 
   const isIgnored = useCallback(
     (target: EventTarget | null) => !enabled || shouldIgnoreTarget?.(target),

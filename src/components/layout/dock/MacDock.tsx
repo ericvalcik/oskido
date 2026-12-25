@@ -11,10 +11,11 @@ import { AppId, appRegistry } from "@/config/appRegistry";
 import { useLaunchApp } from "@/hooks/useLaunchApp";
 import { useFinderStore } from "@/stores/useFinderStore";
 import { useFilesStore } from "@/stores/useFilesStore";
+import { emptyTrash } from "@/utils/emptyTrash";
+import { moveToTrash } from "@/utils/trashItems";
 import { useDockStore } from "@/stores/useDockStore";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { useThemeFlags } from "@/hooks/useThemeFlags";
-import { useIsRyoAdmin } from "@/hooks/useIsRyoAdmin";
 import { usePointerLongPress } from "@/hooks/usePointerLongPress";
 import { useSound, Sounds } from "@/hooks/useSound";
 import type { LaunchOriginRect } from "@/stores/useAppStore";
@@ -26,7 +27,7 @@ import {
   isClientYInBottomZone,
   shouldRevealDockFromSwipeUp,
 } from "@/utils/dockRevealGesture";
-import { useDashboardShellInputDisabled } from "@/hooks/useDashboardShellInputDisabled";
+import { useIsTouchFirst } from "@/hooks/useIsTouchFirst";
 import { DOCK_BASE_BUTTON_SIZE } from "./dockConstants";
 import { renderDockPinnedItems } from "./DockPinnedItems";
 import { renderDockOpenItems } from "./DockOpenItems";
@@ -49,8 +50,7 @@ export function MacDock() {
   const { t } = useTranslation();
   const isPhone = useIsPhone();
   const { isAquaGlass } = useThemeFlags();
-  // Match Dashboard shell guards: no bottom hover capture zone on touch-first viewports.
-  const useSwipeToRevealDock = useDashboardShellInputDisabled();
+  const useSwipeToRevealDock = useIsTouchFirst();
   const { dockInstancesSignature, bringInstanceToForeground, restoreInstance, minimizeInstance, closeAppInstance } =
     useAppStoreShallow((s) => ({
       dockInstancesSignature: getDockInstancesSignature(s.instances),
@@ -74,14 +74,11 @@ export function MacDock() {
   const launchApp = useLaunchApp();
   const getFileItem = useFilesStore((s) => s.getItem);
   const getFilesInPath = useFilesStore((s) => s.getItemsInPath);
-  const removeFileItem = useFilesStore((s) => s.removeItem);
-  const emptyTrash = useFilesStore((s) => s.emptyTrash);
   const trashIcon = useFilesStore(
     (s) => s.items["/Trash"]?.icon || "/icons/trash-empty.png"
   );
   const finderInstances = useFinderStore((s) => s.instances);
   
-  const isAdmin = useIsRyoAdmin();
   
   // Dock store for customization
   const { 
@@ -129,7 +126,7 @@ export function MacDock() {
     x: number;
     y: number;
     appId: AppId;
-    instanceId?: string; // For applet instances
+    instanceId?: string;
   } | null>(null);
   
   // Divider context menu state (for dock settings)
@@ -494,9 +491,8 @@ export function MacDock() {
     [sanitizedPinnedItems]
   );
 
-  // Compute open apps and individual applet instances. Entries that can't be
-  // rendered (unknown app ids, applet instances without an id) are filtered out
-  // so the dock never shows an empty slot.
+  // Entries that can't be rendered (unknown app ids) are filtered out so the
+  // dock never shows an empty slot.
   const openItems = useMemo(
     () =>
       computeDockOpenItems(
@@ -673,7 +669,6 @@ export function MacDock() {
     dockMagnification,
     setDockHiding,
     setDockMagnification,
-    isAdmin,
     isTrashEmpty,
     getFileItem,
     getFilesInPath,
@@ -716,7 +711,11 @@ export function MacDock() {
   );
 
   const { handleTrashDragOver, handleTrashDrop, handleTrashDragLeave } =
-    createDockTrashHandlers(removeFileItem, setIsDraggingOverTrash);
+    createDockTrashHandlers((path) => {
+      moveToTrash(path).catch((error) =>
+        console.error("Error moving content to trash:", error)
+      );
+    }, setIsDraggingOverTrash);
 
   const { mouseX, effectiveMagnifyEnabled } = useDockMagnification(
     dockMagnification,
@@ -731,7 +730,7 @@ export function MacDock() {
     const ids = [
       ...sanitizedPinnedItems.map(item => item.id),
       ...openItems.map((item) =>
-        item.type === "applet" ? item.instanceId! : item.appId
+        item.appId
       ),
       "__applications__",
       "__trash__",
@@ -879,8 +878,6 @@ export function MacDock() {
                 handleAppContextMenu,
                 focusOrLaunchFinder,
                 focusOrLaunchApp,
-                getFileItem,
-                launchApp,
               })}
 
               {/* Divider between pinned and non-pinned apps */}
@@ -911,12 +908,8 @@ export function MacDock() {
                 handleIconHover,
                 handleIconLeave,
                 handleAppContextMenu,
-                restoreInstance,
-                bringInstanceToForeground,
                 focusMostRecentInstanceOfApp,
                 handleNonPinnedDragStart,
-                getFileItem,
-                t,
               })}
 
               {/* Divider between open apps and Applications/Trash */}
@@ -1029,7 +1022,9 @@ export function MacDock() {
         isOpen={isEmptyTrashDialogOpen}
         onOpenChange={setIsEmptyTrashDialogOpen}
         onConfirm={() => {
-          emptyTrash();
+          emptyTrash().catch((error) =>
+            console.error("Error clearing trash content from IndexedDB:", error)
+          );
           setIsEmptyTrashDialogOpen(false);
         }}
         title={t("apps.finder.dialogs.emptyTrash.title")}

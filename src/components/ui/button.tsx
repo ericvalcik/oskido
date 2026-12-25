@@ -4,7 +4,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { useSound, Sounds } from "@/hooks/useSound";
 
 import { cn } from "@/lib/utils";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -62,7 +61,6 @@ const Button = (
 ) => {
   const { play: playButtonClick } = useSound(Sounds.BUTTON_CLICK);
   const Comp = asChild ? Slot : "button";
-  const { isWindowsTheme, isMacOSTheme } = useThemeFlags();
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     playButtonClick();
@@ -71,12 +69,12 @@ const Button = (
 
   const resolvedClassName = (() => {
     // macOS: default/secondary/retro → aqua-button
-    if (isMacOSTheme && variant === "default") return cn("aqua-button primary", className);
-    if (isMacOSTheme && variant === "secondary") return cn("aqua-button secondary", className);
-    if (isMacOSTheme && variant === "retro") return cn("aqua-button secondary", className);
+    if (variant === "default") return cn("aqua-button primary", className);
+    if (variant === "secondary") return cn("aqua-button secondary", className);
+    if (variant === "retro") return cn("aqua-button secondary", className);
 
-    // macOS: aqua_select → CSS-driven aqua select button
-    if (isMacOSTheme && variant === "aqua_select") {
+    // aqua_select → CSS-driven aqua select button
+    if (variant === "aqua_select") {
       const dataState = (props as Record<string, unknown>)["data-state"];
       const ariaPressed = (props as Record<string, unknown>)["aria-pressed"];
       const isActiveSelected = dataState === "on" || ariaPressed === true;
@@ -87,11 +85,8 @@ const Button = (
       );
     }
 
-    // XP/Win98: default/aqua_select → xp.css button class
-    if (isWindowsTheme && (variant === "default" || variant === "aqua_select")) return cn("button", className);
-
-    // XP/Win98 + macOS: ghost → transparent reset to fight global button styles
-    if ((isWindowsTheme || isMacOSTheme) && variant === "ghost") {
+    // ghost → transparent reset to fight global button styles
+    if (variant === "ghost") {
       return cn(buttonVariants({ variant, size }), "os-btn-ghost-reset", className);
     }
 
@@ -99,7 +94,7 @@ const Button = (
   })();
 
   const resolvedStyle = (() => {
-    if (isMacOSTheme && (variant === "default" || variant === "secondary" || variant === "retro")) {
+    if (variant === "default" || variant === "secondary" || variant === "retro") {
       return { position: "relative" as const, zIndex: 1, ...props.style };
     }
     return props.style;

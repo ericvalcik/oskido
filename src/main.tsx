@@ -5,11 +5,10 @@ import "./index.css";
 import { useThemeStore } from "./stores/useThemeStore";
 import { useLanguageStore } from "./stores/useLanguageStore";
 import { preloadFileSystemData } from "./stores/useFilesStore";
-import { preloadIpodData } from "./stores/ipodPreload";
 import { initPrefetch } from "./utils/prefetch";
+import { registerServiceWorker } from "./utils/serviceWorker";
 import { initializeI18nForFirstPaint } from "./lib/i18n";
 import { primeReactResources } from "./lib/reactResources";
-import { initializeAnalytics, track, SYSTEM_ANALYTICS } from "./utils/analytics";
 import {
   isInReloadLoop,
   trackReload,
@@ -56,7 +55,7 @@ try {
 let isPreloadReloading = false;
 
 const handlePreloadError = (event: Event) => {
-  console.warn("[ryOS] Chunk load failed:", event);
+  console.warn("[oskido] Chunk load failed:", event);
 
   if (isPreloadReloading) return;
 
@@ -64,26 +63,25 @@ const handlePreloadError = (event: Event) => {
     // Offline + chunk missing means the chunk wasn't precached/cached. Don't
     // reload (it can't help offline); just record it so we can tune what we
     // precache. Most chunks are precached by the service worker now.
-    console.warn("[ryOS] Skipping reload - device is offline");
-    track(SYSTEM_ANALYTICS.OFFLINE_CHUNK_FAILURE, { category: "errors" });
+    console.warn("[oskido] Skipping reload - device is offline");
     return;
   }
 
   // Shared reload-loop + cooldown guards (see utils/reloadGuard).
   if (isInReloadLoop()) {
-    console.warn("[ryOS] Too many reloads, stopping to prevent loop");
+    console.warn("[oskido] Too many reloads, stopping to prevent loop");
     return;
   }
   trackReload();
 
   if (isStaleReloadOnCooldown()) {
-    console.warn("[ryOS] Recently reloaded for stale bundle, skipping to prevent loop");
+    console.warn("[oskido] Recently reloaded for stale bundle, skipping to prevent loop");
     return;
   }
 
   isPreloadReloading = true;
   markStaleReload();
-  console.log("[ryOS] Stale chunk detected — clearing caches and reloading...");
+  console.log("[oskido] Stale chunk detected — clearing caches and reloading...");
 
   const doNavigate = () => {
     const url = new URL(window.location.href);
@@ -128,10 +126,8 @@ if (import.meta.hot) {
 // These run in parallel before React even mounts
 // ============================================================================
 preloadFileSystemData();
-preloadIpodData();
 
 const renderApp = () => {
-  initializeAnalytics();
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
       <App />
@@ -146,7 +142,7 @@ const bootstrap = async () => {
   try {
     await initializeI18nForFirstPaint();
   } catch (error) {
-    console.error("[ryOS] Failed to initialize i18n during bootstrap:", error);
+    console.error("[oskido] Failed to initialize i18n during bootstrap:", error);
   }
 
   useLanguageStore.getState().hydrate();
@@ -155,6 +151,7 @@ const bootstrap = async () => {
   // PREFETCHING - Cache icons, sounds, and app components after boot
   // This runs during idle time to populate the service worker cache
   // ============================================================================
+  registerServiceWorker();
   initPrefetch();
 
   renderApp();

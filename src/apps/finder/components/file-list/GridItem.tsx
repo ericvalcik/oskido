@@ -3,6 +3,7 @@ import { FileIcon } from "../FileIcon";
 import { usePointerLongPress } from "@/hooks/usePointerLongPress";
 import type { LaunchOriginRect } from "@/stores/useAppStore";
 import { hasToggleModifier } from "@/utils/selection";
+import { isImageFile } from "@/utils/indexedDBOperations";
 import type { GridItemProps } from "./types";
 
 export const GridItem = memo(function GridItem({
@@ -19,8 +20,6 @@ export const GridItem = memo(function GridItem({
   onDrop,
   onDragEnd,
   getDisplayName,
-  shouldShowThumbnail,
-  isImageFile,
 }: GridItemProps) {
   const isSelected = selectedFiles.includes(file.path);
 
@@ -79,7 +78,7 @@ export const GridItem = memo(function GridItem({
         isDirectory={file.isDirectory}
         icon={file.icon}
         content={isImageFile(file) ? file.content : undefined}
-        contentUrl={shouldShowThumbnail(file) ? file.contentUrl : undefined}
+        contentUrl={isImageFile(file) ? file.contentUrl : undefined}
         onDoubleClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           const launchOrigin: LaunchOriginRect = {

@@ -1,32 +1,18 @@
 import type { SpotlightResult } from "@/hooks/useSpotlightSearch";
 
-export const SECTION_TYPE_ORDER: SpotlightResult["type"][] = [
+const SECTION_TYPE_ORDER: SpotlightResult["type"][] = [
   "app",
   "document",
-  "applet",
-  "calendar",
-  "contact",
-  "music",
-  "site",
-  "video",
+  "image",
   "setting",
-  "command",
-  "ai",
 ];
 
 export function getSectionKey(type: SpotlightResult["type"]): string {
   const map: Record<SpotlightResult["type"], string> = {
     app: "spotlight.sections.apps",
     document: "spotlight.sections.documents",
-    applet: "spotlight.sections.applets",
-    calendar: "spotlight.sections.calendar",
-    contact: "spotlight.sections.contacts",
-    music: "spotlight.sections.music",
-    site: "spotlight.sections.sites",
-    video: "spotlight.sections.videos",
+    image: "spotlight.sections.images",
     setting: "spotlight.sections.settings",
-    command: "spotlight.sections.commands",
-    ai: "spotlight.askRyo",
   };
   return map[type];
 }
@@ -39,33 +25,17 @@ export function getSpotlightPrefetchAppId(
     case "app":
       return result.id.startsWith("app-") ? result.id.slice(4) : null;
     case "document":
-      return "textedit";
-    case "applet":
-      return "applet-viewer";
-    case "music":
-      return "ipod";
-    case "site":
-      return "internet-explorer";
-    case "video":
-      return "videos";
-    case "calendar":
-      return "calendar";
-    case "contact":
-      return "contacts";
+      return "finder";
+    case "image":
+      return "image-viewer";
     case "setting":
       return "control-panels";
-    case "command":
-      return "terminal";
-    case "ai":
-      return "chats";
-    default:
-      return null;
   }
 }
 
 export type GroupedSpotlightResult = SpotlightResult & { globalIndex: number };
 
-export type SpotlightResultGroup = {
+type SpotlightResultGroup = {
   type: SpotlightResult["type"];
   items: GroupedSpotlightResult[];
 };

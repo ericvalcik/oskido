@@ -1,12 +1,11 @@
 import { useCallback } from "react";
 import { useDockStore } from "@/stores/useDockStore";
-import type { ThemeMetadata } from "@/themes";
+import { BASE_DOCK_HEIGHT, MENU_BAR_HEIGHT } from "@/themes";
 import { useThemeFlags } from "./useThemeFlags";
 import { isDesktop } from "@/utils/platform";
 
 export interface WindowInsets {
   menuBarHeight: number;
-  taskbarHeight: number;
   safeAreaBottom: number;
   topInset: number;
   bottomInset: number;
@@ -14,26 +13,14 @@ export interface WindowInsets {
 }
 
 /**
- * Hook that computes window insets based on current theme and platform.
- * Centralizes the logic for calculating menu bar, taskbar, dock heights
+ * Hook that computes window insets based on the platform and dock.
+ * Centralizes the logic for calculating menu bar and dock heights
  * and safe areas for window positioning/sizing.
  */
 export function useWindowInsets() {
-  const {
-    currentTheme,
-    metadata: themeMetadata,
-    isWindowsTheme,
-    isMacTheme,
-    isMacOSTheme,
-    isSystem7Theme,
-    isWinXp,
-    isWin98,
-    isAquaGlass,
-  } = useThemeFlags();
+  const { isAquaGlass } = useThemeFlags();
   const dockScale = useDockStore((state) => state.scale);
   const dockHiding = useDockStore((state) => state.hiding);
-
-  const themeMetaTyped = themeMetadata as ThemeMetadata;
 
   const getSafeAreaBottomInset = useCallback(() => {
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
@@ -49,21 +36,11 @@ export function useWindowInsets() {
 
   const computeInsets = useCallback((): WindowInsets => {
     const safeAreaBottom = getSafeAreaBottomInset();
-    const isDesktopApp = isDesktop();
-
-    // In the desktop shell, menubar is 32px for mac themes; otherwise use theme defaults
-    const needsDesktopMenubar = isDesktopApp && isMacTheme;
-    const menuBarHeight = needsDesktopMenubar
-      ? 32
-      : themeMetaTyped.menuBarHeight;
-
-    const taskbarHeight = themeMetaTyped.taskbarHeight;
+    // The desktop shell's menu bar is taller, to line up with the window controls.
+    const menuBarHeight = isDesktop() ? 32 : MENU_BAR_HEIGHT;
 
     // Use scaled dock height for accurate constraints (0 if dock hiding is enabled)
-    let dockHeight =
-      themeMetaTyped.hasDock && !dockHiding
-        ? Math.round(themeMetaTyped.baseDockHeight * dockScale)
-        : 0;
+    let dockHeight = dockHiding ? 0 : Math.round(BASE_DOCK_HEIGHT * dockScale);
 
     // The Aqua glass dock is taller than the classic dock (8px vertical padding
     // per side vs 4px, see MacDock.tsx) and is lifted 6px off the screen edge
@@ -78,19 +55,16 @@ export function useWindowInsets() {
 
     const topInset = menuBarHeight;
     // bottomInset includes dock for resize/maximize constraints
-    const bottomInset = taskbarHeight + dockHeight + safeAreaBottom;
+    const bottomInset = dockHeight + safeAreaBottom;
 
     return {
       menuBarHeight,
-      taskbarHeight,
       safeAreaBottom,
       topInset,
       bottomInset,
       dockHeight,
     };
   }, [
-    themeMetaTyped,
-    isMacTheme,
     isAquaGlass,
     getSafeAreaBottomInset,
     dockScale,
@@ -100,13 +74,5 @@ export function useWindowInsets() {
   return {
     computeInsets,
     getSafeAreaBottomInset,
-    isMacTheme,
-    currentTheme,
-    themeMetadata: themeMetaTyped,
-    isWindowsTheme,
-    isMacOSTheme,
-    isSystem7Theme,
-    isWinXp,
-    isWin98,
   };
 }

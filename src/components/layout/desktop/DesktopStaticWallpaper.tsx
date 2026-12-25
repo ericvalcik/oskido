@@ -27,14 +27,12 @@ interface StaticWallpaperLayer {
 
 /**
  * Whether `wallpaperSource` resolves to a plain static image we paint via a
- * `background-image` layer (photos, tiles, and custom blob: URLs). Videos and
- * dynamic descriptors are painted by their own dedicated layers, so we ignore
- * them here. Unresolved `indexeddb://` / shuffle descriptors are skipped until
+ * `background-image` layer (photos, tiles, and custom blob: URLs). Dynamic
+ * descriptors are painted by their own dedicated layer, so we ignore them here. Unresolved `indexeddb://` / shuffle descriptors are skipped until
  * the store resolves them to a concrete asset.
  */
-function isStaticImageWallpaper(source: string, isVideo: boolean): boolean {
+function isStaticImageWallpaper(source: string): boolean {
   if (!source) return false;
-  if (isVideo) return false;
   if (source.startsWith(INDEXEDDB_PREFIX)) return false;
   if (isDynamicWallpaper(source)) return false;
   return true;
@@ -66,7 +64,7 @@ function layerCovers(layer: StaticWallpaperLayer): boolean {
  * - The blurred placeholder is an inline data URI (no extra network request).
  */
 export function DesktopStaticWallpaper() {
-  const { wallpaperSource, isVideoWallpaper } = useWallpaper();
+  const { wallpaperSource } = useWallpaper();
   const placeholders = useWallpaperPlaceholders();
   const [layers, setLayers] = useState<StaticWallpaperLayer[]>([]);
   // Mirror of `layers` so the effect can read the current top without listing
@@ -78,8 +76,8 @@ export function DesktopStaticWallpaper() {
   placeholdersRef.current = placeholders;
 
   useEffect(() => {
-    if (!isStaticImageWallpaper(wallpaperSource, isVideoWallpaper)) {
-      // A video / dynamic layer is taking over (or there is no wallpaper):
+    if (!isStaticImageWallpaper(wallpaperSource)) {
+      // A dynamic layer is taking over (or there is no wallpaper):
       // clear our layers so a stale image doesn't bleed through.
       if (layersRef.current.length > 0) setLayers([]);
       return;
@@ -141,7 +139,7 @@ export function DesktopStaticWallpaper() {
     return () => {
       cancelled = true;
     };
-  }, [wallpaperSource, isVideoWallpaper]);
+  }, [wallpaperSource]);
 
   // Backfill placeholders onto layers created before the placeholder map loaded
   // (e.g. cold start, where the persisted wallpaper paints before the fetch).
@@ -192,7 +190,6 @@ export function DesktopStaticWallpaper() {
       FULL_FADE_MS + PRUNE_BUFFER_MS
     );
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topLoaded, topId, layers.length]);
 
   return (

@@ -3,11 +3,6 @@ import { useTranslation } from "react-i18next";
 import { appRegistry, getAppIconPath, getNonFinderApps } from "@/config/appRegistry";
 import type { AppId } from "@/config/appRegistry";
 import { useFilesStore } from "@/stores/useFilesStore";
-import { useIpodStore } from "@/stores/useIpodStore";
-import { useInternetExplorerStore } from "@/stores/useInternetExplorerStore";
-import { useVideoStore } from "@/stores/useVideoStore";
-import { useCalendarStore } from "@/stores/useCalendarStore";
-import { useContactsStore } from "@/stores/useContactsStore";
 import { useLaunchApp } from "@/hooks/useLaunchApp";
 import { getTranslatedAppName } from "@/utils/i18n";
 import type {
@@ -18,33 +13,17 @@ import type {
 
 export interface SpotlightResult {
   id: string;
-  type:
-    | "app"
-    | "document"
-    | "applet"
-    | "music"
-    | "site"
-    | "video"
-    | "calendar"
-    | "contact"
-    | "setting"
-    | "command"
-    | "ai";
+  type: "app" | "document" | "image" | "setting";
   title: string;
   subtitle?: string;
   icon: string;
-  isEmoji?: boolean;
-  /** Optional thumbnail URL (cover art, favicon, image preview) */
-  thumbnail?: string;
-  /** Initials for avatar fallback (contacts) */
-  initials?: string;
   /** Override section header label (e.g. "Top Hits" for empty state) */
   sectionLabel?: string;
   action: () => void;
   keywords?: string[];
 }
 
-export interface SpotlightSearchState {
+interface SpotlightSearchState {
   results: SpotlightResult[];
   isSearching: boolean;
 }
@@ -63,11 +42,8 @@ const SEARCHABLE_SETTINGS: Array<{
     keywords: [
       "theme",
       "appearance",
-      "system 7",
       "mac os x",
       "aqua",
-      "windows xp",
-      "windows 98",
       "dark",
       "light",
     ],
@@ -115,21 +91,6 @@ const SEARCHABLE_SETTINGS: Array<{
   },
 ];
 
-// Terminal commands
-const SEARCHABLE_COMMANDS = [
-  { name: "ls", description: "List files", keywords: ["list", "directory"] },
-  { name: "cd", description: "Change directory", keywords: ["navigate", "folder"] },
-  { name: "pwd", description: "Print working directory", keywords: ["path", "current"] },
-  { name: "touch", description: "Create file", keywords: ["new", "create"] },
-  { name: "rm", description: "Remove file", keywords: ["delete", "remove"] },
-  { name: "mkdir", description: "Create directory", keywords: ["folder", "new"] },
-  { name: "echo", description: "Print text", keywords: ["print", "output"] },
-  { name: "grep", description: "Search text", keywords: ["find", "search", "pattern"] },
-  { name: "whoami", description: "Current user", keywords: ["user", "name"] },
-  { name: "cowsay", description: "ASCII cow", keywords: ["fun", "cow", "ascii"] },
-  { name: "ryo", description: "Ask Ryo AI", keywords: ["ai", "chat", "assistant"] },
-];
-
 const MAX_RESULTS_PER_TYPE = 4;
 const MAX_TOTAL_RESULTS = 12;
 
@@ -140,132 +101,37 @@ function matchesQuery(query: string, ...fields: (string | undefined)[]): boolean
   );
 }
 
-const buildSpotlightSearchSnapshot = (): SpotlightSearchSnapshot => {
-  const { items } = useFilesStore.getState();
-  const { tracks } = useIpodStore.getState();
-  const { favorites } = useInternetExplorerStore.getState();
-  const { videos } = useVideoStore.getState();
-  const { events } = useCalendarStore.getState();
-  const { contacts } = useContactsStore.getState();
-
-  return {
-    items,
-    tracks,
-    favorites,
-    videos,
-    calendarEvents: events.map((ev) => ({
-      id: ev.id,
-      title: ev.title,
-      date: ev.date,
-      startTime: ev.startTime,
-      endTime: ev.endTime,
-      notes: ev.notes,
-    })),
-    contacts: contacts.map((c) => ({
-      id: c.id,
-      displayName: c.displayName,
-      firstName: c.firstName,
-      lastName: c.lastName,
-      organization: c.organization,
-      emails: c.emails.map((e) => e.value),
-      phones: c.phones.map((p) => p.value),
-      picture: c.picture,
-    })),
-  };
-};
+const buildSpotlightSearchSnapshot = (): SpotlightSearchSnapshot => ({
+  items: useFilesStore.getState().items,
+});
 
 const mapWorkerResultToSpotlightResult = (
   result: SpotlightWorkerResultPayload,
-  launchApp: ReturnType<typeof useLaunchApp>
+  launchApp: ReturnType<typeof useLaunchApp>,
+  t: (key: string) => string
 ): SpotlightResult => {
-  switch (result.type) {
-    case "document":
-      return {
-        id: result.id,
-        type: "document",
-        title: result.title,
-        subtitle: "Documents",
-        icon: "file-text.png",
-        action: () =>
-          launchApp("textedit", { initialData: { path: result.path } }),
-      };
-    case "applet":
-      return {
-        id: result.id,
-        type: "applet",
-        title: result.title,
-        subtitle: "Applets",
-        icon: result.icon && !result.icon.startsWith("/") && !result.icon.startsWith("http")
-          ? result.icon
-          : "applets.png",
-        isEmoji: result.isEmoji,
-        action: () =>
-          launchApp("applet-viewer", {
-            initialData: { path: result.path },
-          }),
-      };
-    case "music":
-      return {
-        id: result.id,
-        type: "music",
-        title: result.title,
-        subtitle: result.subtitle,
-        icon: getAppIconPath("ipod"),
-        thumbnail: result.thumbnail,
-        action: () =>
-          launchApp("ipod", { initialData: { videoId: result.videoId } }),
-      };
-    case "site":
-      return {
-        id: result.id,
-        type: "site",
-        title: result.title,
-        subtitle: result.subtitle,
-        icon: getAppIconPath("internet-explorer"),
-        thumbnail: result.thumbnail,
-        action: () =>
-          launchApp("internet-explorer", {
-            initialData: { url: result.url, year: result.year || "current" },
-          }),
-      };
-    case "video":
-      return {
-        id: result.id,
-        type: "video",
-        title: result.title,
-        subtitle: result.subtitle,
-        icon: getAppIconPath("videos"),
-        thumbnail: result.thumbnail,
-        action: () =>
-          launchApp("videos", { initialData: { videoId: result.videoId } }),
-      };
-    case "calendar":
-      return {
-        id: result.id,
-        type: "calendar",
-        title: result.title,
-        subtitle: result.subtitle,
-        icon: getAppIconPath("calendar"),
-        action: () => {
-          useCalendarStore.getState().setSelectedDate(result.date);
-          launchApp("calendar");
-        },
-      };
-    case "contact":
-      return {
-        id: result.id,
-        type: "contact",
-        title: result.title,
-        subtitle: result.subtitle,
-        icon: getAppIconPath("contacts"),
-        thumbnail: result.picture || undefined,
-        initials: result.initials,
-        action: () => {
-          useContactsStore.getState().setSelectedContactId(result.contactId);
-          launchApp("contacts");
-        },
-      };
+  if (result.type === "image") {
+    return {
+      id: result.id,
+      type: "image",
+      title: result.title,
+      subtitle: t("spotlight.sections.images"),
+      icon: "image.png",
+      action: () =>
+        launchApp("image-viewer", { initialData: { path: result.path } }),
+    };
   }
+  return {
+    id: result.id,
+    type: "document",
+    title: result.title,
+    subtitle: t("spotlight.sections.documents"),
+    icon: "file-text.png",
+    action: () =>
+      launchApp("finder", {
+        initialPath: result.path.slice(0, result.path.lastIndexOf("/")),
+      }),
+  };
 };
 
 export function useSpotlightSearch(query: string): SpotlightSearchState {
@@ -421,63 +287,8 @@ export function useSpotlightSearch(query: string): SpotlightSearchState {
       refreshWorkerIndex();
     });
 
-    let tracksRef = useIpodStore.getState().tracks;
-    const unsubscribeTracks = useIpodStore.subscribe((state) => {
-      if (state.tracks === tracksRef) {
-        return;
-      }
-
-      tracksRef = state.tracks;
-      refreshWorkerIndex();
-    });
-
-    let favoritesRef = useInternetExplorerStore.getState().favorites;
-    const unsubscribeFavorites = useInternetExplorerStore.subscribe((state) => {
-      if (state.favorites === favoritesRef) {
-        return;
-      }
-
-      favoritesRef = state.favorites;
-      refreshWorkerIndex();
-    });
-
-    let videosRef = useVideoStore.getState().videos;
-    const unsubscribeVideos = useVideoStore.subscribe((state) => {
-      if (state.videos === videosRef) {
-        return;
-      }
-
-      videosRef = state.videos;
-      refreshWorkerIndex();
-    });
-
-    let calendarEventsRef = useCalendarStore.getState().events;
-    const unsubscribeCalendar = useCalendarStore.subscribe((state) => {
-      if (state.events === calendarEventsRef) {
-        return;
-      }
-
-      calendarEventsRef = state.events;
-      refreshWorkerIndex();
-    });
-
-    let contactsRef = useContactsStore.getState().contacts;
-    const unsubscribeContacts = useContactsStore.subscribe((state) => {
-      if (state.contacts === contactsRef) {
-        return;
-      }
-
-      contactsRef = state.contacts;
-      refreshWorkerIndex();
-    });
-
     return () => {
       unsubscribeFiles();
-      unsubscribeTracks();
-      unsubscribeFavorites();
-      unsubscribeVideos();
-      unsubscribeCalendar();
-      unsubscribeContacts();
 
       if (idleHandle !== null) {
         window.cancelIdleCallback(idleHandle);
@@ -501,14 +312,7 @@ export function useSpotlightSearch(query: string): SpotlightSearchState {
 
     // Empty query — show top apps
     if (!trimmed) {
-      const topApps: AppId[] = [
-        "chats",
-        "finder",
-        "textedit",
-        "internet-explorer",
-        "ipod",
-        "terminal",
-      ];
+      const topApps: AppId[] = ["finder", "image-viewer", "control-panels"];
       return topApps.map((appId) => ({
         id: `app-${appId}`,
         type: "app" as const,
@@ -522,7 +326,7 @@ export function useSpotlightSearch(query: string): SpotlightSearchState {
     const results: SpotlightResult[] = [];
 
     // 1. Applications
-    const apps = getNonFinderApps(false);
+    const apps = getNonFinderApps();
     // Always include Finder
     const allApps = [
       { name: "Finder", icon: getAppIconPath("finder"), id: "finder" as AppId },
@@ -547,14 +351,14 @@ export function useSpotlightSearch(query: string): SpotlightSearchState {
       }));
     results.push(...appResults);
 
-    // 2-6. Heavy dynamic categories are resolved in a worker.
+    // 2. Files are matched in a worker.
     results.push(
       ...dynamicResults.map((result) =>
-        mapWorkerResultToSpotlightResult(result, launchApp)
+        mapWorkerResultToSpotlightResult(result, launchApp, t)
       )
     );
 
-    // 7. Settings
+    // 3. Settings
     const settingResults = SEARCHABLE_SETTINGS.filter((setting) =>
       matchesQuery(trimmed, t(setting.titleKey), ...setting.keywords)
     )
@@ -569,37 +373,6 @@ export function useSpotlightSearch(query: string): SpotlightSearchState {
           launchApp("control-panels", { initialData: { defaultTab: setting.tab } }),
       }));
     results.push(...settingResults);
-
-    // 8. Terminal Commands
-    const cmdResults = SEARCHABLE_COMMANDS.filter((cmd) =>
-      matchesQuery(trimmed, cmd.name, cmd.description, ...cmd.keywords)
-    )
-      .slice(0, MAX_RESULTS_PER_TYPE)
-      .map((cmd) => ({
-        id: `cmd-${cmd.name}`,
-        type: "command" as const,
-        title: cmd.name,
-        subtitle: cmd.description,
-        icon: getAppIconPath("terminal"),
-        action: () => launchApp("terminal", { initialData: { prefillCommand: cmd.name } }),
-      }));
-    results.push(...cmdResults);
-
-    // 9. AI Fallback — always present when there's a query
-    results.push({
-      id: "ai-ask-ryo",
-      type: "ai" as const,
-      title: `${t("spotlight.askRyo")} \u201C${trimmed}\u201D`,
-      icon: getAppIconPath("chats"),
-      action: () =>
-        launchApp("chats", {
-          initialData: {
-            prefillMessage: trimmed,
-            autoSend: true,
-            prefillRequestId: `${Date.now()}`,
-          },
-        }),
-    });
 
     // Cap total
     return results.slice(0, MAX_TOTAL_RESULTS);

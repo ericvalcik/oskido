@@ -1,24 +1,16 @@
 import { create } from "zustand";
 import { useStoreShallow } from "./helpers";
 import { persist } from "zustand/middleware";
-import { ShaderType } from "@/types/shader";
 import { DisplayMode } from "@/utils/displayMode";
-import { getPerformanceTier } from "@/utils/performanceTier";
 import { ensureIndexedDBInitialized } from "@/utils/indexedDB";
-import {
-  emitCloudSyncDomainChange,
-  requestCloudSyncDomainCheck,
-} from "@/utils/cloudSyncEvents";
 import { convertImageFileToWallpaperJpeg } from "@/utils/customWallpaperProcessing";
-import { useCloudSyncStore } from "@/stores/useCloudSyncStore";
-import { SETTINGS_ANALYTICS, track } from "@/utils/analytics";
-import { buildShuffleDescriptor } from "@/utils/dynamicWallpaper";
+import { buildShuffleDescriptor, isAvailableWallpaper } from "@/utils/dynamicWallpaper";
 
 /** Default desktop wallpaper selection. */
-export const DEFAULT_WALLPAPER_PATH = buildShuffleDescriptor("nature");
+export const DEFAULT_WALLPAPER_PATH = buildShuffleDescriptor("aqua");
 
 /**
- * Display settings store - manages wallpaper, shaders, and screen saver settings.
+ * Display settings store - manages wallpaper and screen saver settings.
  * Extracted from useAppStore to reduce complexity and improve separation of concerns.
  */
 
@@ -82,12 +74,6 @@ interface DisplaySettingsState {
   displayMode: DisplayMode;
   setDisplayMode: (m: DisplayMode) => void;
 
-  // Shader settings
-  shaderEffectEnabled: boolean;
-  selectedShaderType: ShaderType;
-  setShaderEffectEnabled: (v: boolean) => void;
-  setSelectedShaderType: (t: ShaderType) => void;
-
   // Wallpaper
   currentWallpaper: string;
   wallpaperSource: string;
@@ -112,32 +98,12 @@ interface DisplaySettingsState {
   setScreenSaverType: (v: string) => void;
   setScreenSaverIdleTime: (v: number) => void;
 
-  // Debug mode
-  debugMode: boolean;
-  setDebugMode: (v: boolean) => void;
-
-  // Show resizers (debug sub-setting)
-  showResizers: boolean;
-  setShowResizers: (v: boolean) => void;
-
-  // HTML preview
-  htmlPreviewSplit: boolean;
-  setHtmlPreviewSplit: (v: boolean) => void;
-
   // Non-persisted revision counter — incremented when IndexedDB custom wallpapers change
   customWallpapersRevision: number;
   bumpCustomWallpapersRevision: () => void;
 }
 
-// Bumped to 2 to re-evaluate the shader default for existing users: the old
-// strict heuristic auto-disabled shaders on phones / mid-range devices, and
-// that `false` was persisted. The migration below re-enables them on any device
-// that now classifies above the "off" tier.
-const STORE_VERSION = 2;
-// Default the master shader toggle on for every device except the "off" tier
-// (genuinely incapable hardware). Reduced-tier devices still default on and
-// simply render at lower quality (see useReducedGraphics).
-const initialShaderState = getPerformanceTier() !== "off";
+const STORE_VERSION = 3; // Drop the shader settings
 
 export const useDisplaySettingsStore = create<DisplaySettingsState>()(
   persist(
@@ -145,23 +111,7 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
       // Display mode
       displayMode: "color",
       setDisplayMode: (m) => {
-        const previousMode = get().displayMode;
         set({ displayMode: m });
-        if (previousMode !== m) {
-          track(SETTINGS_ANALYTICS.DISPLAY_MODE_CHANGE, { displayMode: m });
-        }
-      },
-
-      // Shader settings
-      shaderEffectEnabled: initialShaderState,
-      selectedShaderType: ShaderType.AURORA,
-      setShaderEffectEnabled: (enabled) => {
-        set({ shaderEffectEnabled: enabled });
-        track(SETTINGS_ANALYTICS.SHADER_TOGGLE, { enabled });
-      },
-      setSelectedShaderType: (t) => {
-        set({ selectedShaderType: t });
-        track(SETTINGS_ANALYTICS.SHADER_TYPE_CHANGE, { shaderType: t });
       },
 
       // Wallpaper
@@ -169,9 +119,6 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
       wallpaperSource: DEFAULT_WALLPAPER_PATH,
       setCurrentWallpaper: (p) => {
         set({ currentWallpaper: p, wallpaperSource: p });
-        track(SETTINGS_ANALYTICS.WALLPAPER_CHANGE, {
-          wallpaperKind: p.startsWith(INDEXEDDB_PREFIX) ? "custom" : "built-in",
-        });
       },
 
       setRuntimeWallpaperSource: (src) => {
@@ -191,11 +138,6 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
         } else {
           wall = path;
         }
-        if (wall.startsWith(INDEXEDDB_PREFIX)) {
-          useCloudSyncStore.getState().clearDeletedKeys("customWallpaperKeys", [
-            wall.substring(INDEXEDDB_PREFIX.length),
-          ]);
-        }
         if (!wall.startsWith(INDEXEDDB_PREFIX)) {
           set({ currentWallpaper: wall, wallpaperSource: wall });
         } else {
@@ -205,17 +147,10 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
             currentWallpaper: wall,
             wallpaperSource: data || fallbackSource,
           });
-          if (!data) {
-            requestCloudSyncDomainCheck("custom-wallpapers");
-          }
         }
         window.dispatchEvent(
           new CustomEvent("wallpaperChange", { detail: wall })
         );
-        track(SETTINGS_ANALYTICS.WALLPAPER_CHANGE, {
-          wallpaperKind: wall.startsWith(INDEXEDDB_PREFIX) ? "custom" : "built-in",
-          uploaded: path instanceof File,
-        });
       },
 
       loadCustomWallpapers: async () => {
@@ -240,7 +175,6 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
         const id = reference.startsWith(INDEXEDDB_PREFIX)
           ? reference.substring(INDEXEDDB_PREFIX.length)
           : reference;
-        useCloudSyncStore.getState().markDeletedKeys("customWallpaperKeys", [id]);
         try {
           const db = await ensureIndexedDBInitialized();
           const tx = db.transaction(CUSTOM_WALLPAPERS_STORE, "readwrite");
@@ -262,7 +196,6 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
             });
           }
           get().bumpCustomWallpapersRevision();
-          emitCloudSyncDomainChange("custom-wallpapers");
         } catch (e) {
           console.error("deleteCustomWallpaper", e);
         }
@@ -308,30 +241,13 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
       screenSaverIdleTime: 5, // 5 minutes default
       setScreenSaverEnabled: (v) => {
         set({ screenSaverEnabled: v });
-        track(SETTINGS_ANALYTICS.SCREENSAVER_CHANGE, { enabled: v });
       },
       setScreenSaverType: (v) => {
         set({ screenSaverType: v });
-        track(SETTINGS_ANALYTICS.SCREENSAVER_CHANGE, { screenSaverType: v });
       },
       setScreenSaverIdleTime: (v) => {
         set({ screenSaverIdleTime: v });
-        track(SETTINGS_ANALYTICS.SCREENSAVER_CHANGE, {
-          idleMinutesBucket: v <= 5 ? "0-5" : v <= 15 ? "6-15" : "16+",
-        });
       },
-
-      // Debug mode
-      debugMode: false,
-      setDebugMode: (enabled) => set({ debugMode: enabled }),
-
-      // Show resizers (debug sub-setting)
-      showResizers: false,
-      setShowResizers: (enabled) => set({ showResizers: enabled }),
-
-      // HTML preview
-      htmlPreviewSplit: true,
-      setHtmlPreviewSplit: (v) => set({ htmlPreviewSplit: v }),
 
       customWallpapersRevision: 0,
       bumpCustomWallpapersRevision: () =>
@@ -340,44 +256,28 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
     {
       name: "ryos:display-settings",
       version: STORE_VERSION,
-      migrate: (persistedState, fromVersion) => {
-        const state = persistedState as
-          | Partial<DisplaySettingsState>
-          | undefined;
-        if (!state) return persistedState as DisplaySettingsState;
-        // v1 → v2: the old heuristic disabled shaders on phones / mid devices.
-        // Re-enable them wherever the device now classifies above "off"; leave
-        // truly low-end ("off") devices and any other choices untouched.
-        if (
-          fromVersion < 2 &&
-          state.shaderEffectEnabled === false &&
-          getPerformanceTier() !== "off"
-        ) {
-          return {
-            ...state,
-            shaderEffectEnabled: true,
-          } as unknown as DisplaySettingsState;
-        }
-        return state as unknown as DisplaySettingsState;
-      },
+      // Older versions differ only in keys that no longer exist; `partialize`
+      // leaves those out of the next write.
+      migrate: (persistedState) => persistedState as DisplaySettingsState,
       partialize: (state) => ({
         displayMode: state.displayMode,
-        shaderEffectEnabled: state.shaderEffectEnabled,
-        selectedShaderType: state.selectedShaderType,
         currentWallpaper: state.currentWallpaper,
         wallpaperSource: state.wallpaperSource,
         screenSaverEnabled: state.screenSaverEnabled,
         screenSaverType: state.screenSaverType,
         screenSaverIdleTime: state.screenSaverIdleTime,
-        debugMode: state.debugMode,
-        showResizers: state.showResizers,
-        htmlPreviewSplit: state.htmlPreviewSplit,
       }),
       merge: (persistedState, currentState) => {
         const merged = {
           ...currentState,
           ...(persistedState as Partial<DisplaySettingsState> | undefined),
         };
+        if (!isAvailableWallpaper(merged.currentWallpaper)) {
+          merged.currentWallpaper = DEFAULT_WALLPAPER_PATH;
+          merged.wallpaperSource = DEFAULT_WALLPAPER_PATH;
+        } else if (!isAvailableWallpaper(merged.wallpaperSource)) {
+          merged.wallpaperSource = merged.currentWallpaper;
+        }
         const cw = merged.currentWallpaper;
         const ws = merged.wallpaperSource;
         // Persisted blob: object URLs are invalid after reload; never hydrate them as the CSS/video src.
@@ -394,12 +294,6 @@ export const useDisplaySettingsStore = create<DisplaySettingsState>()(
     }
   )
 );
-
-// Helper functions for backward compatibility
-export const loadHtmlPreviewSplit = () =>
-  useDisplaySettingsStore.getState().htmlPreviewSplit;
-export const saveHtmlPreviewSplit = (v: boolean) =>
-  useDisplaySettingsStore.getState().setHtmlPreviewSplit(v);
 
 /**
  * Shallow-equality selector hook for this store. Co-located with the store

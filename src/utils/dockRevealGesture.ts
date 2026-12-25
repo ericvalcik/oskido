@@ -1,8 +1,8 @@
 /** Minimum upward movement (px) to reveal a hidden dock via swipe. */
-export const DOCK_SWIPE_UP_THRESHOLD_PX = 48;
+const DOCK_SWIPE_UP_THRESHOLD_PX = 48;
 
 /** Movement below this (px) is treated as a tap, not a swipe. */
-export const DOCK_SWIPE_MOVE_THRESHOLD_PX = 12;
+const DOCK_SWIPE_MOVE_THRESHOLD_PX = 12;
 
 export function shouldRevealDockFromSwipeUp(
   deltaX: number,

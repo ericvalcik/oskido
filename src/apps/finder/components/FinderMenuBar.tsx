@@ -9,8 +9,8 @@ import {
 import { AppMenuBarShell } from "@/components/shared/menubar/AppMenuBarShell";
 import { ShortcutHint } from "@/components/shared/menubar/ShortcutHint";
 import { MENUBAR_SEPARATOR_CLASS } from "@/components/shared/menubar/menubarStyles";
-import { useAppMenuBarChrome } from "@/hooks/useAppMenuBarChrome";
 import { FileItem } from "./FileList";
+import { canChangeItem } from "../utils/fileSystemHelpers";
 import { ThemedIcon } from "@/components/shared/ThemedIcon";
 import { useTranslation } from "react-i18next";
 import { useInstanceUndoRedo } from "@/hooks/useUndoRedo";
@@ -21,7 +21,6 @@ export type SortType = "name" | "date" | "size" | "kind";
 export interface FinderMenuBarProps {
   onClose: () => void;
   onShowHelp: () => void;
-  onShowAbout: () => void;
   viewType: ViewType;
   onViewTypeChange: (viewType: ViewType) => void;
   sortType: SortType;
@@ -47,13 +46,11 @@ export interface FinderMenuBarProps {
   instanceId?: string;
   showSidebar?: boolean;
   onToggleSidebar?: () => void;
-  onNavigateToAirDrop?: () => void;
 }
 
 export function FinderMenuBar({
   onClose,
   onShowHelp,
-  onShowAbout,
   viewType,
   onViewTypeChange,
   sortType,
@@ -79,44 +76,18 @@ export function FinderMenuBar({
   instanceId,
   showSidebar,
   onToggleSidebar,
-  onNavigateToAirDrop,
 }: FinderMenuBarProps) {
   const { t } = useTranslation();
-  const {
-    isShareDialogOpen,
-    setIsShareDialogOpen,
-    isWindowsTheme,
-    isMacOSTheme,
-    appId,
-    appName,
-  } = useAppMenuBarChrome("finder");
   const { canUndo, canRedo, undo, redo } = useInstanceUndoRedo(instanceId || "");
 
-  const canMoveToTrash =
-    selectedFile &&
-    selectedFile.path !== "/Trash" &&
-    !selectedFile.path.startsWith("/Trash/") &&
-    // Prevent root folders from being moved to trash
-    selectedFile.path !== "/Applications" &&
-    selectedFile.path !== "/Documents" &&
-    // Prevent applications from being moved to trash
-    !selectedFile.path.startsWith("/Applications/");
-
-  const canRename = selectedFile && onRename && canMoveToTrash;
-  const canDuplicate = selectedFile && onDuplicate && !selectedFile.isDirectory;
+  const canMoveToTrash = selectedFile && canChangeItem(selectedFile);
+  const canRename = onRename && canMoveToTrash;
+  const canDuplicate = onDuplicate && canMoveToTrash && !selectedFile.isDirectory;
 
   return (
     <AppMenuBarShell
-      isWindowsTheme={isWindowsTheme}
-      isMacOSTheme={isMacOSTheme}
-      appId={appId}
-      appName={appName}
-      isShareDialogOpen={isShareDialogOpen}
-      setIsShareDialogOpen={setIsShareDialogOpen}
       helpItemLabel={t("apps.finder.menu.finderHelp")}
-      aboutItemLabel={t("apps.finder.menu.aboutFinder")}
       onShowHelp={onShowHelp}
-      onShowAbout={onShowAbout}
     >
       {/* File Menu */}
       <MenubarMenu>
@@ -247,7 +218,7 @@ export function FinderMenuBar({
           {t("common.menu.view")}
         </MenubarTrigger>
         <MenubarContent align="start" sideOffset={1} className="px-0">
-          {isMacOSTheme && onToggleSidebar && (
+          {onToggleSidebar && (
             <>
               <MenubarCheckboxItem
                 checked={showSidebar}
@@ -345,18 +316,6 @@ export function FinderMenuBar({
             className="text-md h-6 px-3 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {t("apps.finder.menu.forward")}
-          </MenubarItem>
-          <MenubarSeparator className={MENUBAR_SEPARATOR_CLASS} />
-          <MenubarItem
-            onClick={onNavigateToAirDrop}
-            className="text-md h-6 px-3 flex items-center gap-2"
-          >
-            <ThemedIcon
-              name="/icons/default/airdrop.png"
-              alt=""
-              className="size-4 [image-rendering:pixelated]"
-            />
-            {t("apps.finder.airdrop.title")}
           </MenubarItem>
           <MenubarSeparator className={MENUBAR_SEPARATOR_CLASS} />
 

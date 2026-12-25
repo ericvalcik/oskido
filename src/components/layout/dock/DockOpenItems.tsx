@@ -1,12 +1,9 @@
 import type React from "react";
-import type { TFunction } from "i18next";
 import type { MotionValue } from "motion/react";
 import { getAppIconPath, type AppId } from "@/config/appRegistry";
 import { getTranslatedAppName } from "@/utils/i18n";
 import type { AppInstance } from "@/stores/useAppStore";
-import type { FileSystemItem } from "@/stores/useFilesStore";
 import { DockIconButton } from "./DockIconButton";
-import { getDockAppletInfo } from "./dockAppletInfo";
 import type { DockOpenItem } from "./dockTypes";
 
 export interface DockOpenItemsProps {
@@ -26,12 +23,8 @@ export interface DockOpenItemsProps {
     appId: AppId,
     instanceId?: string,
   ) => void;
-  restoreInstance: (instanceId: string) => void;
-  bringInstanceToForeground: (instanceId: string) => void;
   focusMostRecentInstanceOfApp: (appId: AppId) => void;
   handleNonPinnedDragStart: (e: React.DragEvent, appId: AppId) => void;
-  getFileItem: (path: string) => FileSystemItem | undefined;
-  t: TFunction;
 }
 
 // Returns a flat array of keyed dock icons (not a wrapping component) so the
@@ -50,58 +43,11 @@ export function renderDockOpenItems({
   handleIconHover,
   handleIconLeave,
   handleAppContextMenu,
-  restoreInstance,
-  bringInstanceToForeground,
   focusMostRecentInstanceOfApp,
   handleNonPinnedDragStart,
-  getFileItem,
-  t,
 }: DockOpenItemsProps): React.ReactNode[] {
   return openItems
     .map((item) => {
-      if (item.type === "applet" && item.instanceId) {
-        const instance = instances[item.instanceId];
-        if (!instance) return null;
-
-        const { icon, label, isEmoji } = getDockAppletInfo(
-          instance,
-          getFileItem,
-          t,
-        );
-        return (
-            <DockIconButton
-              key={item.instanceId}
-              label={label}
-              icon={icon}
-              idKey={item.instanceId}
-              onClick={(_e) => {
-                if (instance.isMinimized) {
-                  restoreInstance(item.instanceId!);
-                } else {
-                  bringInstanceToForeground(item.instanceId!);
-                }
-              }}
-              onContextMenu={(e) =>
-                handleAppContextMenu(e, "applet-viewer", item.instanceId)
-              }
-              showIndicator
-              isLoading={instance.isLoading}
-              isEmoji={isEmoji}
-              mouseX={mouseX}
-              magnifyEnabled={effectiveMagnifyEnabled}
-              isNew={
-                hasMounted && !seenIdsRef.current.has(item.instanceId!)
-              }
-              isHovered={hoveredId === item.instanceId}
-              isSwapping={isSwapping}
-              onHover={() => handleIconHover(item.instanceId!)}
-              onLeave={handleIconLeave}
-              baseSize={scaledButtonSize}
-              intentPrefetchAppId="applet-viewer"
-            />
-          );
-        }
-
         const icon = getAppIconPath(item.appId);
         const label = getTranslatedAppName(item.appId);
         const isLoading = Object.values(instances).some(
@@ -130,6 +76,5 @@ export function renderDockOpenItems({
             intentPrefetchAppId={item.appId}
           />
         );
-    })
-    .filter(Boolean);
+    });
 }

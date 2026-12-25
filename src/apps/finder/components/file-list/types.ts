@@ -62,8 +62,6 @@ export interface ListRowItemProps {
   getDisplayName: (file: FileItem) => string;
   getFileType: (file: FileItem) => string;
   getListIconAlt: (file: FileItem) => string;
-  shouldShowThumbnail: (file: FileItem) => boolean;
-  isImageFile: (file: FileItem) => boolean;
 }
 
 export interface GridItemProps {
@@ -84,6 +82,4 @@ export interface GridItemProps {
   onDrop: (e: React.DragEvent<HTMLElement>, file: FileItem) => void;
   onDragEnd: () => void;
   getDisplayName: (file: FileItem) => string;
-  shouldShowThumbnail: (file: FileItem) => boolean;
-  isImageFile: (file: FileItem) => boolean;
 }

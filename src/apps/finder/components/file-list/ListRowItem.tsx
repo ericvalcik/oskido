@@ -10,6 +10,7 @@ import { usePointerLongPress } from "@/hooks/usePointerLongPress";
 import { isTouchDevice } from "@/utils/device";
 import type { LaunchOriginRect } from "@/stores/useAppStore";
 import { hasToggleModifier } from "@/utils/selection";
+import { isImageFile } from "@/utils/indexedDBOperations";
 import type { ListRowItemProps } from "./types";
 
 export const ListRowItem = memo(function ListRowItem({
@@ -28,8 +29,6 @@ export const ListRowItem = memo(function ListRowItem({
   getDisplayName,
   getFileType,
   getListIconAlt,
-  shouldShowThumbnail,
-  isImageFile,
 }: ListRowItemProps) {
   const { i18n } = useTranslation();
   const dateLocale = i18n.resolvedLanguage || i18n.language || undefined;
@@ -140,12 +139,12 @@ export const ListRowItem = memo(function ListRowItem({
           >
             {file.icon}
           </span>
-        ) : file.contentUrl && shouldShowThumbnail(file) ? (
+        ) : file.contentUrl && isImageFile(file) ? (
           <img
             src={file.contentUrl}
             alt={file.name}
             className="size-4 object-cover rounded-sm"
-            style={{ imageRendering: isImageFile(file) ? "pixelated" : "auto" }}
+            style={{ imageRendering: "pixelated" }}
             onError={(e) => {
               console.error(`Error loading thumbnail for ${file.name}`);
               (e.target as HTMLImageElement).style.display = "none";
@@ -160,7 +159,7 @@ export const ListRowItem = memo(function ListRowItem({
             data-legacy-aware="true"
           />
         )}
-        {getDisplayName(file)}
+        <span data-file-name="true">{getDisplayName(file)}</span>
       </TableCell>
       <TableCell>{getFileType(file)}</TableCell>
       <TableCell className="whitespace-nowrap">

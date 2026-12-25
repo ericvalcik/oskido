@@ -1,4 +1,5 @@
-// Utility helpers for IndexedDB operations used across ryOS
+// Utility helpers for IndexedDB operations
+import { debug } from "@/utils/debug";
 
 const DB_NAME = "ryOS";
 const DB_VERSION = 11;
@@ -21,7 +22,7 @@ export const STORES = {
 } as const;
 
 /**
- * Open (or create) the ryOS IndexedDB database and ensure all required
+ * Open (or create) the IndexedDB database and ensure all required
  * object stores exist.  Returns a ready-to-use IDBDatabase instance.
  */
 export const ensureIndexedDBInitialized = async (): Promise<IDBDatabase> => {
@@ -34,7 +35,7 @@ export const ensureIndexedDBInitialized = async (): Promise<IDBDatabase> => {
       const db = request.result;
       if (!hasLoggedOpenSuccess) {
         hasLoggedOpenSuccess = true;
-        console.log(
+        debug(
           `[IndexedDB] Database opened successfully. Object stores:`,
           Array.from(db.objectStoreNames)
         );
@@ -46,7 +47,7 @@ export const ensureIndexedDBInitialized = async (): Promise<IDBDatabase> => {
       const db = (evt.target as IDBOpenDBRequest).result;
       const oldVersion = evt.oldVersion;
 
-      console.log(
+      debug(
         `[IndexedDB] Upgrading from version ${oldVersion} to ${DB_VERSION}`
       );
 
@@ -55,7 +56,7 @@ export const ensureIndexedDBInitialized = async (): Promise<IDBDatabase> => {
         if (db.objectStoreNames.contains(storeName)) {
           // For version 5 upgrade: recreate stores without keyPath
           if (oldVersion < 5) {
-            console.log(
+            debug(
               `[IndexedDB] Recreating store ${storeName} without keyPath for UUID keys`
             );
             db.deleteObjectStore(storeName);
@@ -64,15 +65,15 @@ export const ensureIndexedDBInitialized = async (): Promise<IDBDatabase> => {
 
         // Create store without keyPath (we'll use UUID as key)
         if (!db.objectStoreNames.contains(storeName)) {
-          console.log(`[IndexedDB] Creating store ${storeName}`);
+          debug(`[IndexedDB] Creating store ${storeName}`);
           db.createObjectStore(storeName);
-          console.log(`[IndexedDB] Store ${storeName} created successfully`);
+          debug(`[IndexedDB] Store ${storeName} created successfully`);
         } else {
-          console.log(`[IndexedDB] Store ${storeName} already exists`);
+          debug(`[IndexedDB] Store ${storeName} already exists`);
         }
       });
 
-      console.log(
+      debug(
         `[IndexedDB] Upgrade complete. Final stores:`,
         Array.from(db.objectStoreNames)
       );
@@ -80,9 +81,7 @@ export const ensureIndexedDBInitialized = async (): Promise<IDBDatabase> => {
   });
 };
 
-// Generic CRUD operations over the ryOS IndexedDB stores. Used across many apps
-// (Finder, TextEdit, Paint, Chats, Terminal, Applet Viewer, Desktop, iPod cache)
-// so it lives here rather than inside a Finder hook.
+// Generic CRUD operations over the IndexedDB stores.
 export const dbOperations = {
   async getAll<T>(storeName: string): Promise<T[]> {
     const db = await ensureIndexedDBInitialized();
@@ -109,7 +108,7 @@ export const dbOperations = {
   },
 
   async get<T>(storeName: string, key: string): Promise<T | undefined> {
-    console.log(
+    debug(
       `[dbOperations] Getting key "${key}" from store "${storeName}"`
     );
     const db = await ensureIndexedDBInitialized();
@@ -120,7 +119,7 @@ export const dbOperations = {
         const request = store.get(key);
 
         request.onsuccess = () => {
-          console.log(
+          debug(
             `[dbOperations] Get success for key "${key}". Result:`,
             request.result
           );

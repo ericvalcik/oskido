@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import type { ControlPanelsInitialData } from "@/apps/base/types";
 import { useResizeObserverWithRef } from "@/hooks/useResizeObserver";
 import { ControlPanelsCategoryGrid } from "./ControlPanelsCategoryGrid";
 import { ControlPanelsMacAnimatedBody } from "./ControlPanelsMacAnimatedBody";
@@ -25,15 +26,9 @@ import {
 export type ControlPanelsMacLayoutProps = {
   t: (key: string) => string;
   instanceId?: string;
-  defaultPane?: string;
+  /** Pane to show; a new object while the window is open goes to its pane. */
+  initialData?: ControlPanelsInitialData;
   onCurrentEntryChange?: (entry: ControlPanelMacNavigationEntry) => void;
-  /** Theme flags so the toolbar chrome is translated per OS theme. */
-  isMacOSTheme: boolean;
-  isSystem7Theme: boolean;
-  isWindowsTheme: boolean;
-  isWin98: boolean;
-  /** Title-bar height for the active theme (drives auto-resize math). */
-  titlebarHeight: number;
   renderPane: (
     paneId: ControlPanelPaneId,
     onNavigateToPane: (paneId: ControlPanelPaneId) => void
@@ -99,13 +94,8 @@ function navigationReducer(
 export function ControlPanelsMacLayout({
   t,
   instanceId,
-  defaultPane,
+  initialData,
   onCurrentEntryChange,
-  isMacOSTheme,
-  isSystem7Theme,
-  isWindowsTheme,
-  isWin98,
-  titlebarHeight,
   renderPane,
 }: ControlPanelsMacLayoutProps) {
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -117,7 +107,7 @@ export function ControlPanelsMacLayout({
 
   const [navState, dispatch] = useReducer(
     navigationReducer,
-    defaultPane,
+    initialData?.defaultTab,
     createInitialState
   );
 
@@ -187,6 +177,11 @@ export function ControlPanelsMacLayout({
     [clearSearch, navigateTo]
   );
 
+  useEffect(() => {
+    const paneId = normalizeControlPanelPaneId(initialData?.defaultTab);
+    if (paneId) selectPane(paneId);
+  }, [initialData, selectPane]);
+
   return (
     <div className="control-panels-mac flex flex-col w-full">
       <div ref={toolbarRef} className="shrink-0">
@@ -202,17 +197,12 @@ export function ControlPanelsMacLayout({
           searchResults={searchResults}
           onSelectResult={selectPane}
           onFocusResult={setFocusedPaneId}
-          isMacOSTheme={isMacOSTheme}
-          isSystem7Theme={isSystem7Theme}
-          isWindowsTheme={isWindowsTheme}
-          isWin98={isWin98}
         />
       </div>
 
       <ControlPanelsMacAnimatedBody
         instanceId={instanceId}
         toolbarHeight={toolbarHeight}
-        titlebarHeight={titlebarHeight}
         navKey={currentEntry}
       >
         {showHome ? (

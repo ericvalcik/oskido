@@ -14,7 +14,7 @@ import {
   getFolderContextMenuItems as buildFolderContextMenuItems,
 } from "./dockContextMenus";
 
-export interface UseDockContextMenusParams {
+interface UseDockContextMenusParams {
   t: TFunction;
   instances: Record<string, AppInstance>;
   finderInstances: Record<string, FinderInstance>;
@@ -23,7 +23,6 @@ export interface UseDockContextMenusParams {
   dockMagnification: boolean;
   setDockHiding: (hiding: boolean) => void;
   setDockMagnification: (magnification: boolean) => void;
-  isAdmin: boolean;
   isTrashEmpty: boolean;
   getFileItem: (path: string) => FileSystemItem | undefined;
   getFilesInPath: (path: string) => FileSystemItem[];
@@ -61,7 +60,6 @@ export function useDockContextMenus(params: UseDockContextMenusParams) {
     dockMagnification,
     setDockHiding,
     setDockMagnification,
-    isAdmin,
     isTrashEmpty,
     getFileItem,
     getFilesInPath,
@@ -100,7 +98,6 @@ export function useDockContextMenus(params: UseDockContextMenusParams) {
           foregroundInstanceId: useAppStore.getState().foregroundInstanceId,
           finderInstances,
           pinnedItems,
-          getFileItem,
           launchApp,
           restoreInstance,
           bringInstanceToForeground,
@@ -117,7 +114,6 @@ export function useDockContextMenus(params: UseDockContextMenusParams) {
     [
       instances,
       finderInstances,
-      getFileItem,
       restoreInstance,
       bringInstanceToForeground,
       minimizeInstance,
@@ -136,7 +132,6 @@ export function useDockContextMenus(params: UseDockContextMenusParams) {
       return buildFolderContextMenuItems(
         {
           t,
-          isAdmin,
           isTrashEmpty,
           getFilesInPath,
           getFileItem,
@@ -159,7 +154,6 @@ export function useDockContextMenus(params: UseDockContextMenusParams) {
       focusOrLaunchApp,
       isTrashEmpty,
       t,
-      isAdmin,
       setTrashContextMenuPos,
       setApplicationsContextMenuPos,
       setIsEmptyTrashDialogOpen,

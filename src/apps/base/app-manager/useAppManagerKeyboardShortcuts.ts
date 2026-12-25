@@ -10,7 +10,7 @@ import type { SwitcherAction } from "./types";
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>;
 
-export interface AppManagerKeyboardRefs {
+interface AppManagerKeyboardRefs {
   instancesRef: MutableRefObject<AppStoreState["instances"]>;
   instanceOrderRef: MutableRefObject<string[]>;
   foregroundInstanceIdRef: MutableRefObject<string | null>;
@@ -28,10 +28,24 @@ export function useAppManagerKeyboardShortcuts(
   refs: AppManagerKeyboardRefs,
   dispatchSwitcher: Dispatch<SwitcherAction>
 ): void {
+  const {
+    instancesRef,
+    instanceOrderRef,
+    foregroundInstanceIdRef,
+    minimizeInstanceRef,
+    restoreInstanceRef,
+    bringInstanceToForegroundRef,
+    navigateToNextInstanceRef,
+    navigateToPreviousInstanceRef,
+    switcherVisibleRef,
+    switcherAppsRef,
+    switcherIndexRef,
+  } = refs;
+
   useEffect(() => {
     const buildMruApps = (): SwitcherApp[] => {
-      const insts = refs.instancesRef.current;
-      const order = refs.instanceOrderRef.current;
+      const insts = instancesRef.current;
+      const order = instanceOrderRef.current;
       const seen = new Set<string>();
       const result: SwitcherApp[] = [];
       for (let i = order.length - 1; i >= 0; i--) {
@@ -48,23 +62,23 @@ export function useAppManagerKeyboardShortcuts(
     };
 
     const commitSwitcher = () => {
-      if (!refs.switcherVisibleRef.current) return;
-      const apps = refs.switcherAppsRef.current;
+      if (!switcherVisibleRef.current) return;
+      const apps = switcherAppsRef.current;
       if (apps.length === 0) {
-        refs.switcherVisibleRef.current = false;
-        refs.switcherIndexRef.current = 0;
-        refs.switcherAppsRef.current = [];
+        switcherVisibleRef.current = false;
+        switcherIndexRef.current = 0;
+        switcherAppsRef.current = [];
         dispatchSwitcher({ type: "reset" });
         return;
       }
 
       const index =
-        ((refs.switcherIndexRef.current % apps.length) + apps.length) %
+        ((switcherIndexRef.current % apps.length) + apps.length) %
         apps.length;
       const selected = apps[index];
       if (selected) {
-        const insts = refs.instancesRef.current;
-        const order = refs.instanceOrderRef.current;
+        const insts = instancesRef.current;
+        const order = instanceOrderRef.current;
         let targetId: string | null = null;
         for (let i = order.length - 1; i >= 0; i--) {
           const inst = insts[order[i]];
@@ -81,24 +95,24 @@ export function useAppManagerKeyboardShortcuts(
           for (let i = order.length - 1; i >= 0; i--) {
             const inst = insts[order[i]];
             if (inst?.isOpen && inst.appId === selected.appId) {
-              refs.restoreInstanceRef.current(inst.instanceId);
+              restoreInstanceRef.current(inst.instanceId);
               targetId = inst.instanceId;
               break;
             }
           }
         }
         if (targetId) {
-          refs.bringInstanceToForegroundRef.current(targetId);
+          bringInstanceToForegroundRef.current(targetId);
         }
       }
-      refs.switcherVisibleRef.current = false;
-      refs.switcherIndexRef.current = 0;
-      refs.switcherAppsRef.current = [];
+      switcherVisibleRef.current = false;
+      switcherIndexRef.current = 0;
+      switcherAppsRef.current = [];
       dispatchSwitcher({ type: "reset" });
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const fgId = refs.foregroundInstanceIdRef.current;
+      const fgId = foregroundInstanceIdRef.current;
 
       // Desktop shell (Electron) supports the real command-modifier window
       // shortcuts (⌘W / Ctrl+W to close, ⌘M / Ctrl+M to minimize). On the web
@@ -119,7 +133,7 @@ export function useAppManagerKeyboardShortcuts(
           if (e.code === "KeyM") {
             if (fgId) {
               e.preventDefault();
-              refs.minimizeInstanceRef.current(fgId);
+              minimizeInstanceRef.current(fgId);
             }
             return;
           }
@@ -145,17 +159,17 @@ export function useAppManagerKeyboardShortcuts(
       if (e.code === "KeyM" && !e.shiftKey) {
         if (fgId) {
           e.preventDefault();
-          refs.minimizeInstanceRef.current(fgId);
+          minimizeInstanceRef.current(fgId);
         }
         return;
       }
 
       if (e.code === "KeyH" && e.shiftKey) {
         e.preventDefault();
-        const insts = refs.instancesRef.current;
+        const insts = instancesRef.current;
         Object.values(insts).forEach((inst) => {
           if (inst.isOpen && !inst.isMinimized && inst.instanceId !== fgId) {
-            refs.minimizeInstanceRef.current(inst.instanceId);
+            minimizeInstanceRef.current(inst.instanceId);
           }
         });
         return;
@@ -163,13 +177,13 @@ export function useAppManagerKeyboardShortcuts(
 
       if (e.code === "KeyH" && !e.shiftKey) {
         e.preventDefault();
-        const insts = refs.instancesRef.current;
+        const insts = instancesRef.current;
         const fgInst = fgId ? insts[fgId] : null;
         if (fgInst) {
           const appId = fgInst.appId;
           Object.values(insts).forEach((inst) => {
             if (inst.isOpen && !inst.isMinimized && inst.appId === appId) {
-              refs.minimizeInstanceRef.current(inst.instanceId);
+              minimizeInstanceRef.current(inst.instanceId);
             }
           });
         }
@@ -178,32 +192,32 @@ export function useAppManagerKeyboardShortcuts(
 
       if (e.code === "Backquote" && !e.shiftKey) {
         e.preventDefault();
-        if (fgId) refs.navigateToNextInstanceRef.current(fgId);
+        if (fgId) navigateToNextInstanceRef.current(fgId);
         return;
       }
 
       if (e.code === "Backquote" && e.shiftKey) {
         e.preventDefault();
-        if (fgId) refs.navigateToPreviousInstanceRef.current(fgId);
+        if (fgId) navigateToPreviousInstanceRef.current(fgId);
         return;
       }
 
       if (e.code === "Tab") {
         e.preventDefault();
-        if (!refs.switcherVisibleRef.current) {
+        if (!switcherVisibleRef.current) {
           const mruApps = buildMruApps();
           if (mruApps.length === 0) return;
-          refs.switcherAppsRef.current = mruApps;
-          refs.switcherVisibleRef.current = true;
+          switcherAppsRef.current = mruApps;
+          switcherVisibleRef.current = true;
           const startIndex =
             ((e.shiftKey ? -1 : 1) + mruApps.length) % mruApps.length;
-          refs.switcherIndexRef.current = startIndex;
+          switcherIndexRef.current = startIndex;
           dispatchSwitcher({ type: "open", apps: mruApps, index: startIndex });
         } else {
-          const len = refs.switcherAppsRef.current.length;
-          const cur = refs.switcherIndexRef.current;
+          const len = switcherAppsRef.current.length;
+          const cur = switcherIndexRef.current;
           const next = e.shiftKey ? (cur - 1 + len) % len : (cur + 1) % len;
-          refs.switcherIndexRef.current = next;
+          switcherIndexRef.current = next;
           dispatchSwitcher({ type: "setIndex", value: next });
         }
       }
@@ -221,5 +235,18 @@ export function useAppManagerKeyboardShortcuts(
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, []);
+  }, [
+    dispatchSwitcher,
+    instancesRef,
+    instanceOrderRef,
+    foregroundInstanceIdRef,
+    minimizeInstanceRef,
+    restoreInstanceRef,
+    bringInstanceToForegroundRef,
+    navigateToNextInstanceRef,
+    navigateToPreviousInstanceRef,
+    switcherVisibleRef,
+    switcherAppsRef,
+    switcherIndexRef,
+  ]);
 }

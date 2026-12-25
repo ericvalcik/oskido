@@ -4,15 +4,14 @@ import type {
 } from "@/types/ryos-desktop";
 import { toast } from "sonner";
 
-export type NativeToastKind = "basic" | "success" | "error" | "info" | "warning";
+type NativeToastKind = "basic" | "success" | "error" | "info" | "warning";
 
-export type NativeToastOptions = {
+type NativeToastOptions = {
   description?: unknown;
   action?: unknown;
   cancel?: unknown;
   duration?: unknown;
   id?: unknown;
-  chatRoomId?: unknown;
 };
 
 const MAX_TITLE_LENGTH = 120;
@@ -60,7 +59,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-export function getNativeToastOptions(
+function getNativeToastOptions(
   value: unknown
 ): NativeToastOptions | undefined {
   return isPlainObject(value) ? value : undefined;
@@ -79,7 +78,7 @@ function toSafeNotificationText(
   }
 
   const normalized = value
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -115,17 +114,6 @@ function shouldSkipNativeToast(options: NativeToastOptions | undefined): boolean
   return false;
 }
 
-function getNativeToastChatRoomId(
-  options: NativeToastOptions | undefined
-): string | null | undefined {
-  if (!options || !("chatRoomId" in options)) {
-    return undefined;
-  }
-  return typeof options.chatRoomId === "string" || options.chatRoomId === null
-    ? options.chatRoomId
-    : undefined;
-}
-
 export function getNativeToastNotification(
   _kind: NativeToastKind,
   message: unknown,
@@ -145,12 +133,10 @@ export function getNativeToastNotification(
     if (!body) {
       return null;
     }
-    const chatRoomId = getNativeToastChatRoomId(options);
-    return chatRoomId !== undefined ? { title, body, chatRoomId } : { title, body };
+    return { title, body };
   }
 
-  const chatRoomId = getNativeToastChatRoomId(options);
-  return chatRoomId !== undefined ? { title, chatRoomId } : { title };
+  return { title };
 }
 
 function getDesktopApi() {

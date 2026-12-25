@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useAudioSettingsStore } from "@/stores/useAudioSettingsStore";
-import { getAudioContext, resumeAudioContext } from "@/lib/audioContext";
+import {
+  getAudioContext,
+  isAudioSupported,
+  resumeAudioContext,
+} from "@/lib/audioContext";
 import { abortableFetch } from "@/utils/abortableFetch";
 
 // Mobile detection for performance tuning
@@ -76,7 +80,7 @@ const preloadSound = async (soundPath: string): Promise<AudioBuffer> => {
 };
 
 // Preload multiple sounds at once
-export const preloadSounds = async (sounds: string[]) => {
+const preloadSounds = async (sounds: string[]) => {
   await Promise.all(sounds.map(preloadSound));
 };
 
@@ -88,21 +92,17 @@ export function useSound(soundPath: string, volume: number = 0.3) {
   const uiVolume = useAudioSettingsStore((s) => s.uiVolume);
   const masterVolume = useAudioSettingsStore((s) => s.masterVolume);
 
-  // Create gain node only once on mount
+  const isMountedRef = useRef(false);
+
+  // Playing creates the gain node; unmounting stops this hook's sounds.
   useEffect(() => {
     const instanceSources = instanceSourcesRef.current;
-    // Create gain node for volume control
-    gainNodeRef.current = getAudioContext().createGain();
-    gainNodeRef.current.gain.value = volume * uiVolume * masterVolume;
-
-    // Connect to destination
-    gainNodeRef.current.connect(getAudioContext().destination);
+    isMountedRef.current = true;
 
     return () => {
-      if (gainNodeRef.current) {
-        gainNodeRef.current.disconnect();
-      }
-      // Stop all instance sources on cleanup
+      isMountedRef.current = false;
+      gainNodeRef.current?.disconnect();
+      gainNodeRef.current = null;
       instanceSources.forEach((source) => {
         try {
           source.stop();
@@ -113,8 +113,7 @@ export function useSound(soundPath: string, volume: number = 0.3) {
       });
       instanceSources.clear();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Only create gain node once on mount
+  }, []);
 
   // Separate effect to update gain value when volumes change (with ramping)
   useEffect(() => {
@@ -128,11 +127,10 @@ export function useSound(soundPath: string, volume: number = 0.3) {
     }
   }, [volume, uiVolume, masterVolume]);
 
-  // Internal function to create and play a source
-  const createAndPlaySource = useCallback(async (loop: boolean = false) => {
+  const play = useCallback(async () => {
     // Check if UI sounds are enabled via audio settings store
-    if (!useAudioSettingsStore.getState().uiSoundsEnabled) {
-      return null;
+    if (!isAudioSupported || !useAudioSettingsStore.getState().uiSoundsEnabled) {
+      return;
     }
 
     try {
@@ -140,6 +138,7 @@ export function useSound(soundPath: string, volume: number = 0.3) {
       await resumeAudioContext();
 
       const audioBuffer = await preloadSound(soundPath);
+      if (!isMountedRef.current) return;
       // If the gain node belongs to a stale AudioContext (closed), recreate it
       if (
         !gainNodeRef.current ||
@@ -159,7 +158,6 @@ export function useSound(soundPath: string, volume: number = 0.3) {
 
       const source = getAudioContext().createBufferSource();
       source.buffer = audioBuffer;
-      source.loop = loop;
 
       // Connect to (possibly re-created) gain node
       source.connect(gainNodeRef.current);
@@ -171,7 +169,7 @@ export function useSound(soundPath: string, volume: number = 0.3) {
       // If too many concurrent sources are active, skip to avoid audio congestion
       if (activeSources.size > MAX_CONCURRENT_SOURCES) {
         console.debug("Skipping sound – too many concurrent sources");
-        return null;
+        return;
       }
 
       // Play the sound
@@ -181,7 +179,7 @@ export function useSound(soundPath: string, volume: number = 0.3) {
       activeSources.add(source);
       instanceSourcesRef.current.add(source);
 
-      // Clean up when done (only for non-looping sounds)
+      // Clean up when done
       source.onended = () => {
         try {
           source.disconnect();
@@ -191,11 +189,9 @@ export function useSound(soundPath: string, volume: number = 0.3) {
         activeSources.delete(source);
         instanceSourcesRef.current.delete(source);
       };
-
-      return source;
     } catch (error) {
       console.error("Error playing sound:", error);
-      return null;
+      return;
     }
   }, [volume, soundPath, uiVolume, masterVolume]);
 
@@ -222,50 +218,7 @@ export function useSound(soundPath: string, volume: number = 0.3) {
     }, 15);
   }, []);
 
-  const play = useCallback(async () => {
-    await createAndPlaySource(false);
-  }, [createAndPlaySource]);
-
-  // Play sound in a loop (must call stop() to end)
-  const playLoop = useCallback(async () => {
-    // Stop any existing sounds first to avoid overlapping
-    stop();
-    await createAndPlaySource(true);
-  }, [createAndPlaySource, stop]);
-
-  const fadeOut = useCallback(
-    (duration: number = 0.5) => {
-      if (gainNodeRef.current) {
-        const ctx = getAudioContext();
-        const now = ctx.currentTime;
-        // Use current gain value as starting point
-        gainNodeRef.current.gain.setValueAtTime(
-          gainNodeRef.current.gain.value,
-          now
-        );
-        gainNodeRef.current.gain.linearRampToValueAtTime(0, now + duration);
-      }
-    },
-    []
-  );
-
-  const fadeIn = useCallback(
-    (duration: number = 0.5) => {
-      if (gainNodeRef.current) {
-        const ctx = getAudioContext();
-        const now = ctx.currentTime;
-        const targetVolume = volume * uiVolume * masterVolume;
-        gainNodeRef.current.gain.setValueAtTime(0, now);
-        gainNodeRef.current.gain.linearRampToValueAtTime(
-          targetVolume,
-          now + duration
-        );
-      }
-    },
-    [volume, uiVolume, masterVolume]
-  );
-
-  return { play, playLoop, stop, fadeOut, fadeIn };
+  return { play, stop };
 }
 
 // Predefined sound paths for easy access
@@ -285,24 +238,13 @@ export const Sounds = {
   WINDOW_MOVE_STOP: "/sounds/WindowMoveStop.mp3",
   WINDOW_RESIZE_RESIZING: "/sounds/WindowResizeResizing.mp3",
   WINDOW_RESIZE_STOP: "/sounds/WindowResizeStop.mp3",
-  // Minesweeper sounds
-  CLICK: "/sounds/Click.mp3",
-  ALERT_BONK: "/sounds/AlertBonk.mp3",
-  ALERT_INDIGO: "/sounds/AlertIndigo.mp3",
-  MSN_NUDGE: "/sounds/MSNNudge.mp3",
-  // Video player sounds
-  VIDEO_TAPE: "/sounds/VideoTapeIn.mp3",
-  // Photo booth sounds
-  PHOTO_SHUTTER: "/sounds/PhotoShutter.mp3",
   // Boot sound
   BOOT: "/sounds/Boot.mp3",
   VOLUME_CHANGE: "/sounds/Volume.mp3",
-  // iPod sounds
-  IPOD_CLICK_WHEEL: "/sounds/WheelsOfTime.m4a",
 } as const;
 
 // Lazily preload sounds after the first user interaction (click or touch)
-if (typeof document !== "undefined") {
+if (isAudioSupported && typeof document !== "undefined") {
   const handleFirstInteraction = () => {
     // On mobile, only preload essential sounds to conserve memory
     const soundsToPreload = isMobileDevice

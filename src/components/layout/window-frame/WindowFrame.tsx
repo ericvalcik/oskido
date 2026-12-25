@@ -1,14 +1,9 @@
 import { useAppStoreShallow } from "@/stores/useAppStore";
 import { useAppStore } from "@/stores/useAppStore";
-import { useDisplaySettingsStore } from "@/stores/useDisplaySettingsStore";
-import { useWindowInsets } from "@/hooks/useWindowInsets";
 import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { cn } from "@/lib/utils";
-import {
-  WindowFrameDrawerContext,
-} from "@/components/shared/WindowFrameDrawerContext";
 import { motion, AnimatePresence } from "motion/react";
 import { selectExposeWindow } from "@/utils/appEventBus";
 import type { WindowFrameProps } from "./windowFrameTypes";
@@ -28,7 +23,7 @@ import { useWindowFrameMaximize } from "./hooks/useWindowFrameMaximize";
 import { useWindowFrameDragResize } from "./hooks/useWindowFrameDragResize";
 import { useWindowFrameExposeTransform } from "./hooks/useWindowFrameExposeTransform";
 import { useWindowFrameDockOffsets } from "./hooks/useWindowFrameDockOffsets";
-import { useWindowFrameDrawerSlot } from "./hooks/useWindowFrameDrawerSlot";
+import { useWindowFrameSnapZoneStyle } from "./hooks/useWindowFrameSnapZoneStyle";
 import { useWindowFramePhoneSwipe } from "./hooks/useWindowFramePhoneSwipe";
 import { useWindowFrameNoTitlebarMouseHandlers } from "./hooks/useWindowFrameNoTitlebarMouseHandlers";
 
@@ -48,14 +43,10 @@ export function WindowFrame({
   onNavigateNext,
   onNavigatePrevious,
   interceptClose = false,
-  menuBar,
   keepMountedWhenMinimized = false,
   onFullscreenToggle,
-  onCoverFlowToggle,
-  isCoverFlowActive = false,
   disableTitlebarAutoHide = false,
   titleBarRightContent,
-  drawer,
 }: WindowFrameProps) {
   const { mergedConstraints } = useWindowFrameConstraints(appId, windowConstraints);
 
@@ -81,7 +72,6 @@ export function WindowFrame({
       : 0,
   }));
 
-  const showResizers = useDisplaySettingsStore((s) => s.showResizers);
   const isMinimized = useAppStore((state) =>
     instanceId ? state.instances[instanceId]?.isMinimized ?? false : false
   );
@@ -107,13 +97,6 @@ export function WindowFrame({
     closeAppInstance,
     isMinimized,
   });
-
-  const {
-    isWindowsTheme,
-    isMacOSTheme,
-    isSystem7Theme,
-    isWinXp,
-  } = useWindowInsets();
   const { isAquaGlass } = useThemeFlags();
 
   const isTransparent = material === "transparent" || material === "notitlebar";
@@ -126,8 +109,6 @@ export function WindowFrame({
   // their own treatment.
   const isGlassRegular =
     isAquaGlass && !isTransparent && !isBrushedMetal;
-  const effectiveTransparentBackground =
-    isMacOSTheme ? true : isTransparent;
 
   const { isTitlebarHovered, showTitlebarWithAutoHide, hideTitlebar } =
     useWindowFrameTitlebarAutoHide(isNoTitlebar, disableTitlebarAutoHide);
@@ -163,7 +144,6 @@ export function WindowFrame({
     windowTopMotionValue,
     windowWidthMotionValue,
     windowHeightMotionValue,
-    isDragging,
     resizeType,
     setWindowSize,
     setWindowPosition,
@@ -177,8 +157,6 @@ export function WindowFrame({
     appId,
     instanceId,
     isForeground,
-    isMacOSTheme,
-    isWindowsTheme,
     bringInstanceToForeground,
   });
 
@@ -214,19 +192,10 @@ export function WindowFrame({
     isMobile,
   });
 
-  const { drawerContextValue, snapZoneStyle } = useWindowFrameDrawerSlot({
-    windowPosition,
-    windowSize,
-    mergedConstraints,
-    isDragging,
-    resizeType,
-    computeWindowInsets,
-    setWindowPosition,
-    setWindowSize,
-    instanceId,
-    updateInstanceWindowState,
+  const snapZoneStyle = useWindowFrameSnapZoneStyle(
     snapZone,
-  });
+    computeWindowInsets
+  );
 
   const shouldShow = keepMountedWhenMinimized
     ? isOpen
@@ -238,7 +207,6 @@ export function WindowFrame({
         snapZone={snapZone}
         snapZoneStyle={snapZoneStyle}
         isForeground={isForeground}
-        isMacOSTheme={isMacOSTheme}
       />
       <AnimatePresence>
         {shouldShow && (
@@ -357,17 +325,10 @@ export function WindowFrame({
               }}
             >
               <div className="relative size-full">
-                <WindowFrameDrawerContext.Provider value={drawerContextValue}>
-                  {drawer}
-                </WindowFrameDrawerContext.Provider>
-
                 <WindowFrameResizeHandles
                   resizerZIndexClass={resizerZIndexClass}
-                  showResizers={showResizers}
                   resizeType={resizeType}
                   isMobile={isMobile}
-                  isWindowsTheme={isWindowsTheme}
-                  isMacOSTheme={isMacOSTheme}
                   handleResizeStartWithForeground={
                     handleResizeStartWithForeground
                   }
@@ -376,54 +337,32 @@ export function WindowFrame({
 
                 <div
                   className={cn(
-                    isWindowsTheme
-                      ? "window flex flex-col h-full"
-                      : isNoTitlebar && isMacOSTheme
-                        ? "window size-full flex flex-col rounded-os overflow-hidden relative"
-                        : "window size-full flex flex-col border-[length:var(--os-metrics-border-width)] border-os-window rounded-os overflow-hidden relative",
-                    !effectiveTransparentBackground &&
-                      !isWindowsTheme &&
-                      "bg-os-window-bg",
-                    !isWindowsTheme &&
-                      (!isSystem7Theme || isForeground)
-                      ? "shadow-os-window"
-                      : "",
+                    isNoTitlebar
+                      ? "window size-full flex flex-col rounded-os overflow-hidden relative"
+                      : "window size-full flex flex-col border-[length:var(--os-metrics-border-width)] border-os-window rounded-os overflow-hidden relative",
+                    "shadow-os-window",
                     isForeground ? "is-foreground" : "",
                     isBrushedMetal &&
-                      isMacOSTheme &&
                       "window-material-brushedmetal",
                     isGlassRegular && "window-material-glass"
                   )}
                   style={{
-                    ...(!isWindowsTheme
-                      ? getSwipeStyle(isPhone, isSwiping, swipeDirection)
-                      : undefined),
+                    ...getSwipeStyle(isPhone, isSwiping, swipeDirection),
                   }}
                   onMouseEnter={noTitlebarMouseHandlers.onMouseEnter}
                   onMouseMove={noTitlebarMouseHandlers.onMouseMove}
                   onMouseLeave={noTitlebarMouseHandlers.onMouseLeave}
                 >
                   <WindowFrameTitleBar
-                    isWindowsTheme={isWindowsTheme}
-                    isMacOSTheme={isMacOSTheme}
-                    isWinXp={isWinXp}
                     isForeground={isForeground}
                     isNoTitlebar={isNoTitlebar}
                     disableTitlebarAutoHide={disableTitlebarAutoHide}
                     isTitlebarHovered={isTitlebarHovered}
-                    effectiveTransparentBackground={
-                      effectiveTransparentBackground
-                    }
                     isBrushedMetal={isBrushedMetal}
                     isGlassSurface={isGlassRegular}
-                    isTransparent={isTransparent}
-                    showResizers={showResizers}
-                    appId={appId}
                     title={title}
                     isPhone={isPhone}
                     titleBarRightContent={titleBarRightContent}
-                    onCoverFlowToggle={onCoverFlowToggle}
-                    isCoverFlowActive={isCoverFlowActive}
                     onFullscreenToggle={onFullscreenToggle}
                     handleMouseDownWithForeground={
                       handleMouseDownWithForeground
@@ -438,46 +377,27 @@ export function WindowFrame({
                     showTitlebarWithAutoHide={showTitlebarWithAutoHide}
                   />
 
-                  {isWindowsTheme && menuBar && (
-                    <div
-                      className="menubar-container"
-                      style={{
-                        background: "var(--button-face)",
-                        borderBottom: "1px solid var(--button-shadow)",
-                      }}
-                    >
-                      {menuBar}
-                    </div>
-                  )}
-
                   <div
                     className={cn(
                       "window-body flex flex-1 min-h-0 flex-col md:flex-row relative",
                       isBrushedMetal &&
-                        isMacOSTheme &&
                         "ml-[8px] mr-[8px] mb-[8px] rounded-none overflow-hidden"
                     )}
                     style={
-                      isWindowsTheme
-                        ? { margin: isWinXp ? "0px 3px" : "0" }
-                        : isMacOSTheme
-                          ? isTransparent || isBrushedMetal || isAquaGlass
-                            ? // Aqua Glass: let the single frosted `.window`
-                              // surface show through so the titlebar + body read
-                              // as one continuous pane (like brushed metal).
-                              undefined
-                            : isForeground
-                                ? {
-                                    backgroundColor: "var(--os-color-window-bg)",
-                                    backgroundImage:
-                                      "var(--os-pinstripe-window)",
-                                  }
-                                : {
-                                    backgroundColor: "rgba(255,255,255,0.6)",
-                                    backgroundImage:
-                                      "var(--os-pinstripe-window)",
-                                  }
-                          : undefined
+                      isTransparent || isBrushedMetal || isAquaGlass
+                        ? // Aqua Glass: let the single frosted `.window`
+                          // surface show through so the titlebar + body read
+                          // as one continuous pane (like brushed metal).
+                          undefined
+                        : isForeground
+                          ? {
+                              backgroundColor: "var(--os-color-window-bg)",
+                              backgroundImage: "var(--os-pinstripe-window)",
+                            }
+                          : {
+                              backgroundColor: "rgba(255,255,255,0.6)",
+                              backgroundImage: "var(--os-pinstripe-window)",
+                            }
                     }
                   >
                     {children}

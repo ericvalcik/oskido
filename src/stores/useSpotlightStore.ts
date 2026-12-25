@@ -4,7 +4,6 @@ interface SpotlightState {
   isOpen: boolean;
   query: string;
   selectedIndex: number;
-  setOpen: (v: boolean) => void;
   setQuery: (q: string) => void;
   setSelectedIndex: (i: number) => void;
   toggle: () => void;
@@ -16,7 +15,6 @@ const createSpotlightStore = () =>
     isOpen: false,
     query: "",
     selectedIndex: 0,
-    setOpen: (v) => set({ isOpen: v }),
     setQuery: (q) => set({ query: q, selectedIndex: 0 }),
     setSelectedIndex: (i) => set({ selectedIndex: i }),
     toggle: () =>

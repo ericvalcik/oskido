@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { isMouseEventFromLyrics } from "../windowFrameLyricsGuard";
 
 export function useWindowFrameNoTitlebarMouseHandlers(
   isNoTitlebar: boolean,
@@ -16,15 +15,9 @@ export function useWindowFrameNoTitlebarMouseHandlers(
       };
     }
 
-    const revealTitlebar = (e: React.MouseEvent<HTMLElement>) => {
-      if (!isMouseEventFromLyrics(e.target)) {
-        showTitlebarWithAutoHide();
-      }
-    };
-
     return {
-      onMouseEnter: revealTitlebar,
-      onMouseMove: revealTitlebar,
+      onMouseEnter: showTitlebarWithAutoHide,
+      onMouseMove: showTitlebarWithAutoHide,
       onMouseLeave: hideTitlebar,
     };
   }, [

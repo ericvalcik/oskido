@@ -147,3 +147,15 @@ export function compareFinderItemsByDisplayName(
 
   return compareFinderSortText(a.path, b.path, "en");
 }
+
+/** Largest first; files of the same or an unknown size go by name. */
+export function compareFinderItemsBySize(
+  a: FinderDisplayItem & { size?: number },
+  b: FinderDisplayItem & { size?: number },
+  language?: string
+): number {
+  return (
+    (b.size ?? 0) - (a.size ?? 0) ||
+    compareFinderItemsByDisplayName(a, b, language)
+  );
+}

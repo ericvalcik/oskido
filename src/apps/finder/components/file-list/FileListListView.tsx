@@ -12,7 +12,6 @@ import type { FileListViewModel } from "./useFileList";
 export function FileListListView(vm: FileListViewModel) {
   const {
     files,
-    isMacOSTheme,
     dropTargetPath,
     selectedFiles,
     containerRef,
@@ -25,15 +24,13 @@ export function FileListListView(vm: FileListViewModel) {
     getIconPath,
     getDisplayName,
     getListIconAlt,
-    shouldShowThumbnail,
-    isImageFile,
     containerDragHandlers,
     itemDragHandlers,
     t,
   } = vm;
 
-  const listHeaderTextClass = isMacOSTheme ? "text-[11px]" : "text-[10px]";
-  const listBodyTextClass = isMacOSTheme ? "text-[12px]" : "text-[11px]";
+  const listHeaderTextClass = "text-[11px]";
+  const listBodyTextClass = "text-[12px]";
 
   return (
     <div
@@ -72,8 +69,6 @@ export function FileListListView(vm: FileListViewModel) {
               getDisplayName={getDisplayName}
               getFileType={getFileType}
               getListIconAlt={getListIconAlt}
-              shouldShowThumbnail={shouldShowThumbnail}
-              isImageFile={isImageFile}
               {...itemDragHandlers}
             />
           ))}

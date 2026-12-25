@@ -1,16 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { MagnifyingGlass } from "@phosphor-icons/react";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { useSpotlightStore } from "@/stores/useSpotlightStore";
 import { toggleSpotlightSearch } from "@/utils/appEventBus";
 
 export function SpotlightMenuBarButton() {
   const { t } = useTranslation();
-  const { isWindowsTheme, isMacOSTheme } = useThemeFlags();
   const isSpotlightOpen = useSpotlightStore((state) => state.isOpen);
-
-  // Only show on Mac themes — Windows themes use Start Menu "Run..."
-  if (isWindowsTheme) return null;
 
   const handleClick = () => {
     toggleSpotlightSearch();
@@ -28,9 +23,7 @@ export function SpotlightMenuBarButton() {
           ? "var(--os-color-selection-text, #FFFFFF)"
           : "inherit",
         background: isSpotlightOpen
-          ? isMacOSTheme
-            ? "var(--os-accent-list-gradient, linear-gradient(180deg, #609de9 0%, #3d84e5 50%, #3170dc 100%))"
-            : "var(--os-color-selection-bg, #000000)"
+          ? "var(--os-accent-list-gradient, linear-gradient(180deg, #609de9 0%, #3d84e5 50%, #3170dc 100%))"
           : "transparent",
         borderRadius: "50%",
         width: "20px",

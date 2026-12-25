@@ -1,4 +1,4 @@
-export const SUPPORTED_LANGUAGES = [
+const SUPPORTED_LANGUAGES = [
   "en",
   "zh-TW",
   "ja",
@@ -38,7 +38,7 @@ export const isSupportedLanguage = (
  * - ru, ru-RU -> ru
  * - en, en-US, en-GB -> en
  */
-export const detectLanguageFromLocale = (
+const detectLanguageFromLocale = (
   locale: string
 ): SupportedLanguage | null => {
   const normalizedLocale = locale.toLowerCase();
@@ -72,7 +72,7 @@ export const detectLanguageFromLocale = (
  * Auto-detects the best matching language from browser settings.
  * Checks navigator.languages (array of preferred languages) for fuzzy matches.
  */
-export const autoDetectLanguage = (): SupportedLanguage => {
+const autoDetectLanguage = (): SupportedLanguage => {
   if (typeof navigator === "undefined") {
     return DEFAULT_LANGUAGE;
   }

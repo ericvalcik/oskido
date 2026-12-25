@@ -10,7 +10,6 @@ import { useTranslation } from "react-i18next";
 import { useSpotlightStore } from "@/stores/useSpotlightStore";
 import { useSpotlightSearch } from "@/hooks/useSpotlightSearch";
 import { prefetchAppChunk } from "@/config/lazyAppComponent";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { isDesktop, isDesktopWindows } from "@/utils/platform";
 import { onExposeToggle } from "@/utils/appEventBus";
@@ -26,13 +25,6 @@ export function useSpotlightSearchController() {
   const { results, isSearching } = useSpotlightSearch(query);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const {
-    isWindowsTheme,
-    isMacTheme: isMac,
-    isMacOSTheme,
-    isSystem7Theme: isSystem7,
-    isWinXp,
-  } = useThemeFlags();
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -42,19 +34,11 @@ export function useSpotlightSearchController() {
       requestAnimationFrame(focusInput);
       return;
     }
-    const delay = isWindowsTheme ? 150 : 0;
     const id = setTimeout(() => {
       requestAnimationFrame(focusInput);
-      if (isWindowsTheme) {
-        reclaimId = setTimeout(() => requestAnimationFrame(focusInput), 100);
-      }
-    }, delay);
-    let reclaimId: ReturnType<typeof setTimeout> | undefined;
-    return () => {
-      clearTimeout(id);
-      if (reclaimId) clearTimeout(reclaimId);
-    };
-  }, [isOpen, isWindowsTheme, isMobile]);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [isOpen, isMobile]);
 
   // The global spotlight-toggle listener (and the mobile proxy input it
   // focuses) lives in SpotlightSearchHost, which is always mounted.
@@ -119,79 +103,39 @@ export function useSpotlightSearchController() {
   }, [isOpen, results, selectedIndex]);
 
   const containerStyles = useMemo((): CSSProperties => {
-    if (isMacOSTheme) {
-      return {
-        background: "var(--os-pinstripe-window)",
-        borderRadius: isMobile ? "var(--os-metrics-radius, 0.45rem)" : "0px",
-        border: "none",
-        boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
-      };
-    }
-    if (isSystem7) {
-      return {
-        background: "#FFFFFF",
-        border: "1px solid #000000",
-        borderRadius: "0px",
-        boxShadow: "2px 2px 0px 0px rgba(0, 0, 0, 0.5)",
-      };
-    }
-    if (isWinXp) {
-      return {
-        background: "#FFFFFF",
-        border: "1px solid #ACA899",
-        borderRadius: "2px",
-        boxShadow: "2px 2px 6px rgba(0, 0, 0, 0.2)",
-      };
-    }
     return {
-      background: "#FFFFFF",
-      border: "1px solid #808080",
-      borderRadius: "0px",
-      boxShadow: "1px 1px 0 #000000",
+      background: "var(--os-pinstripe-window)",
+      borderRadius: isMobile ? "var(--os-metrics-radius, 0.45rem)" : "0px",
+      border: "none",
+      boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
     };
-  }, [isMacOSTheme, isSystem7, isWinXp, isMobile]);
+  }, [isMobile]);
 
-  const fontFamily = isWindowsTheme
-    ? "var(--font-ms-sans)"
-    : isSystem7
-      ? "'Geneva-12', 'ArkPixel', system-ui, sans-serif"
-      : "LucidaGrande, 'Lucida Grande', ui-sans-serif, system-ui, sans-serif";
+  const fontFamily = "LucidaGrande, 'Lucida Grande', ui-sans-serif, system-ui, sans-serif";
 
-  const fontSize = isSystem7 ? "11px" : isMac ? "13px" : "11px";
+  const fontSize = "13px";
   const subtitleColor = "rgba(0,0,0,0.4)";
-  const inputFontSize = isSystem7 ? "12px" : isMac ? "13px" : "11px";
-  const sectionFontSize = isSystem7 ? "10px" : isMac ? "11px" : "10px";
-  const rowPy = isMac ? "3px" : "3px";
-  const iconPx = isMac ? 20 : 18;
+  const sectionFontSize = "11px";
+  const rowPy = "3px";
+  const iconPx = 20;
 
-  const needsCenter = isMobile || !isMac;
-  const useTwoColumn =
-    isMacOSTheme && !isMobile && groupedResults.length > 0;
+  const useTwoColumn = !isMobile && groupedResults.length > 0;
   const panelPositionClass = isMobile
     ? "fixed z-[10004] w-[calc(100vw-24px)] max-w-[480px]"
-    : isMac
-      ? `fixed z-[10004] right-2 ${useTwoColumn ? "w-[380px]" : "w-[260px]"}`
-      : "fixed z-[10004] w-[320px]";
+    : `fixed z-[10004] right-2 ${useTwoColumn ? "w-[380px]" : "w-[260px]"}`;
 
   const isDesktopApp = isDesktop();
-  const isDesktopMacMenubar = isDesktopApp && !isDesktopWindows() && isMac;
+  const isDesktopMacMenubar = isDesktopApp && !isDesktopWindows();
   const menubarTop = isDesktopMacMenubar
     ? "32px"
     : "var(--os-metrics-menubar-height, 25px)";
 
   const panelTopStyle: CSSProperties = isMobile
     ? {
-        top: isSystem7
-          ? `calc(${menubarTop} + 32px - 1px)`
-          : `calc(${menubarTop} + 32px)`,
+        top: `calc(${menubarTop} + 32px)`,
         left: "50%",
       }
-    : isMac
-      ? { top: isSystem7 ? `calc(${menubarTop} - 1px)` : menubarTop }
-      : { top: "28%", left: "50%" };
-
-  const mobileInputPadding = "6px 10px";
-  const mobileInputFontSize = "16px";
+    : { top: menubarTop };
 
   const getSelectedBg = () => "var(--os-color-selection-bg)";
   const getSelectedTextColor = () => "var(--os-color-selection-text)";
@@ -216,10 +160,6 @@ export function useSpotlightSearchController() {
     isSearching,
     inputRef,
     listRef,
-    isWindowsTheme,
-    isMac,
-    isMacOSTheme,
-    isSystem7,
     isMobile,
     groupedResults,
     handleKeyDown,
@@ -227,16 +167,12 @@ export function useSpotlightSearchController() {
     fontFamily,
     fontSize,
     subtitleColor,
-    inputFontSize,
     sectionFontSize,
     rowPy,
     iconPx,
-    needsCenter,
     useTwoColumn,
     panelPositionClass,
     panelTopStyle,
-    mobileInputPadding,
-    mobileInputFontSize,
     getSelectedBg,
     getSelectedTextColor,
     activateResult,

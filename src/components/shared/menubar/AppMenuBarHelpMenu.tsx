@@ -3,36 +3,20 @@ import {
   MenubarTrigger,
   MenubarContent,
   MenubarItem,
-  MenubarSeparator,
 } from "@/components/ui/menubar";
 import { useTranslation } from "react-i18next";
-import {
-  MENUBAR_ITEM_CLASS,
-  MENUBAR_SEPARATOR_CLASS,
-  MENUBAR_TRIGGER_CLASS,
-} from "./menubarStyles";
+import { MENUBAR_ITEM_CLASS, MENUBAR_TRIGGER_CLASS } from "./menubarStyles";
 
 interface AppMenuBarHelpMenuProps {
   helpItemLabel: string;
-  aboutItemLabel: string;
-  shareItemLabel?: string;
-  isMacOSTheme: boolean;
   onShowHelp?: () => void;
-  onShowAbout?: () => void;
-  onOpenShareDialog: () => void;
 }
 
 export function AppMenuBarHelpMenu({
   helpItemLabel,
-  aboutItemLabel,
-  shareItemLabel,
-  isMacOSTheme,
   onShowHelp,
-  onShowAbout,
-  onOpenShareDialog,
 }: AppMenuBarHelpMenuProps) {
   const { t } = useTranslation();
-  const shareLabel = shareItemLabel ?? t("common.menu.shareApp");
 
   return (
     <MenubarMenu>
@@ -46,23 +30,6 @@ export function AppMenuBarHelpMenu({
         >
           {helpItemLabel}
         </MenubarItem>
-        {!isMacOSTheme && (
-          <>
-            <MenubarItem
-              onSelect={onOpenShareDialog}
-              className={MENUBAR_ITEM_CLASS}
-            >
-              {shareLabel}
-            </MenubarItem>
-            <MenubarSeparator className={MENUBAR_SEPARATOR_CLASS} />
-            <MenubarItem
-              onClick={() => onShowAbout?.()}
-              className={MENUBAR_ITEM_CLASS}
-            >
-              {aboutItemLabel}
-            </MenubarItem>
-          </>
-        )}
       </MenubarContent>
     </MenubarMenu>
   );

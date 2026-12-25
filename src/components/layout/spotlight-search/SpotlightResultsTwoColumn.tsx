@@ -116,7 +116,7 @@ export function SpotlightResultsTwoColumn({
                       verticalAlign: "middle",
                     }}
                   >
-                    {idx === 0 && group.type !== "ai"
+                    {idx === 0
                       ? t(
                           group.items[0]?.sectionLabel ||
                             getSectionKey(group.type)
@@ -159,7 +159,6 @@ export function SpotlightResultsTwoColumn({
                       <span className="truncate">
                         {result.title}
                         {result.subtitle &&
-                          result.type !== "ai" &&
                           result.subtitle !== sectionLabel && (
                             <span
                               className="spotlight-row-subtitle"

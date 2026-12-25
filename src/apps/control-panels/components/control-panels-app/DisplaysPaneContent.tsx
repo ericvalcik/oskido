@@ -1,4 +1,3 @@
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -12,15 +11,9 @@ import { ControlPanelsPrefFormRow } from "./ControlPanelsPrefFormRow";
 
 export type DisplaysPaneContentProps = {
   t: (key: string, opts?: Record<string, unknown>) => string;
-  shaderEffectEnabled: boolean;
-  setShaderEffectEnabled: (enabled: boolean) => void;
 };
 
-export function DisplaysPaneContent({
-  t,
-  shaderEffectEnabled,
-  setShaderEffectEnabled,
-}: DisplaysPaneContentProps) {
+export function DisplaysPaneContent({ t }: DisplaysPaneContentProps) {
   const { displayMode, setDisplayMode } = useDisplaySettingsStoreShallow((s) => ({
     displayMode: s.displayMode,
     setDisplayMode: s.setDisplayMode,
@@ -52,18 +45,6 @@ export function DisplaysPaneContent({
               <SelectItem value="invert">{t("apps.control-panels.invert")}</SelectItem>
             </SelectContent>
           </Select>
-        </ControlPanelsPrefFormRow>
-
-        <ControlPanelsPrefFormRow
-          label={t("apps.control-panels.shaderEffect")}
-          description={t("apps.control-panels.shaderEffectDescription")}
-        >
-          {/* Intentionally visible to all users on macOS — not gated under debug/admin. */}
-          <Switch
-            checked={shaderEffectEnabled}
-            onCheckedChange={setShaderEffectEnabled}
-            className="data-[state=checked]:bg-[#000000]"
-          />
         </ControlPanelsPrefFormRow>
       </div>
     </div>

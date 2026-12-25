@@ -12,13 +12,16 @@
  * 3. Periodic checks (every 5 min) - same as #2
  */
 
+import { debug } from "@/utils/debug";
 import { toast } from "sonner";
 import { createElement } from "react";
 import { PrefetchToast, PrefetchCompleteToast } from "@/components/shared/PrefetchToast";
 import { useAppStore } from "@/stores/useAppStore";
+import { ICON_THEME } from "@/themes";
 import { setNextBootMessage } from "@/utils/bootMessage";
 import i18n from "@/lib/i18n";
-import { getApiUrl, isDesktop } from "@/utils/platform";
+import { Sounds } from "@/hooks/useSound";
+import { isDesktop } from "@/utils/platform";
 import { abortableFetch } from "@/utils/abortableFetch";
 import {
   isInReloadLoop,
@@ -26,9 +29,7 @@ import {
   clearStaleReload,
 } from "@/utils/reloadGuard";
 import { shouldPrefetchNow } from "@/utils/network";
-import { track, SYSTEM_ANALYTICS } from "@/utils/analytics";
 import { createVisibilityGatedInterval } from "@/utils/backgroundTask";
-import { getSupportedDesktopDownloadTarget } from "@/utils/desktopDownload";
 
 // Storage key for manifest timestamp (for cache invalidation)
 const MANIFEST_KEY = 'ryos:manifest-timestamp';
@@ -43,7 +44,7 @@ if (import.meta.hot) {
     if (disposeUpdateCheckInterval) {
       disposeUpdateCheckInterval();
       disposeUpdateCheckInterval = null;
-      console.log('[Prefetch] HMR cleanup: cleared update check interval');
+      debug('[Prefetch] HMR cleanup: cleared update check interval');
     }
   });
 }
@@ -70,7 +71,7 @@ function getStoredVersion(): { version: string | null; buildNumber: string | nul
  */
 function storeVersion(version: string, buildNumber: string, buildTime?: string): void {
   useAppStore.getState().setRyOSVersion(version, buildNumber, buildTime);
-  console.log(`[Prefetch] Stored version: ${version} (${buildNumber})`);
+  debug(`[Prefetch] Stored version: ${version} (${buildNumber})`);
 }
 
 /**
@@ -88,17 +89,12 @@ async function reloadPage(version?: string, buildNumber?: string): Promise<void>
 
   // Set boot message to show boot screen after reload
   if (version && buildNumber) {
-    setNextBootMessage(i18n.t("common.system.updatingToRyOSWithBuild", { version, buildNumber }));
+    setNextBootMessage(i18n.t("common.system.updatingToVersionWithBuild", { version, buildNumber }));
   } else if (version) {
-    setNextBootMessage(i18n.t("common.system.updatingToRyOS", { version }));
+    setNextBootMessage(i18n.t("common.system.updatingToVersion", { version }));
   } else {
     setNextBootMessage(i18n.t("common.system.rebooting"));
   }
-  
-  track(SYSTEM_ANALYTICS.UPDATE_APPLIED, {
-    category: "events",
-    buildNumber: buildNumber ?? null,
-  });
 
   try {
     // Nudge any waiting service worker to take over so the reload lands on the
@@ -129,7 +125,7 @@ async function reloadPage(version?: string, buildNumber?: string): Promise<void>
 export function clearPrefetchFlag(): void {
   try {
     localStorage.removeItem(MANIFEST_KEY);
-    console.log('[Prefetch] Flag cleared, will re-prefetch on next boot');
+    debug('[Prefetch] Flag cleared, will re-prefetch on next boot');
   } catch {
     // localStorage might not be available
   }
@@ -144,26 +140,19 @@ export function hasStoredPrefetchManifestTimestamp(): boolean {
   }
 }
 
-export interface ServerVersion {
+interface ServerVersion {
   version: string;
   buildNumber: string;
   buildTime?: string;
-  desktopVersion?: string;
 }
 
 /**
  * Fetch version info from version.json
  * This is the single source of truth for version checking
- * @param forceRemote - If true, always fetch from production server (used for desktop update checks)
  */
-async function fetchServerVersion(forceRemote: boolean = false): Promise<ServerVersion | null> {
+async function fetchServerVersion(): Promise<ServerVersion | null> {
   try {
-    // In the desktop shell, /version.json would fetch from the bundled app, not the live server.
-    // For desktop update checks, we need to fetch from the production server.
-    // Use getApiUrl() which returns the production URL in the desktop shell.
-    const url = forceRemote || isDesktop() ? getApiUrl('/version.json') : '/version.json';
-    
-    const response = await abortableFetch(url, { 
+    const response = await abortableFetch('/version.json', {
       cache: 'no-store',
       headers: {
         'Cache-Control': 'no-cache',
@@ -185,7 +174,6 @@ async function fetchServerVersion(forceRemote: boolean = false): Promise<ServerV
         version: data.version,
         buildNumber: data.buildNumber,
         buildTime: data.buildTime,
-        desktopVersion: data.desktopVersion,
       };
     }
     
@@ -194,64 +182,6 @@ async function fetchServerVersion(forceRemote: boolean = false): Promise<ServerV
   } catch (error) {
     console.warn('[Prefetch] Failed to fetch server version:', error);
     return null;
-  }
-}
-
-export interface DesktopUpdateResult {
-  type: 'first-time' | 'update' | 'none';
-  version: string | null;
-}
-
-/**
- * Check for desktop app updates
- * Returns info about whether this is a first time visit, update available, or no changes
- */
-export async function checkDesktopUpdate(): Promise<DesktopUpdateResult> {
-  const serverVersion = await fetchServerVersion();
-  if (!serverVersion?.desktopVersion) {
-    return { type: 'none', version: null };
-  }
-  
-  const lastSeenVersion = useAppStore.getState().lastSeenDesktopVersion;
-  
-  // If never seen before, this is the first time
-  if (!lastSeenVersion) {
-    return { type: 'first-time', version: serverVersion.desktopVersion };
-  }
-  
-  // Check if desktop version has changed
-  if (serverVersion.desktopVersion !== lastSeenVersion) {
-    return { type: 'update', version: serverVersion.desktopVersion };
-  }
-  
-  return { type: 'none', version: null };
-}
-
-// Callback for desktop update notifications (set by App.tsx)
-let desktopUpdateCallback: ((result: DesktopUpdateResult) => void) | null = null;
-
-/**
- * Register a callback to be called when a desktop update is found
- * Used by App.tsx to show the download toast
- */
-export function onDesktopUpdate(callback: (result: DesktopUpdateResult) => void): void {
-  desktopUpdateCallback = callback;
-}
-
-/**
- * Check for desktop updates and notify via callback
- * Called during periodic checks and manual "Check for Updates"
- */
-async function checkAndNotifyDesktopUpdate(): Promise<void> {
-  // Check supported desktop download targets (both web and desktop shell).
-  if (!getSupportedDesktopDownloadTarget()) {
-    return;
-  }
-  
-  const result = await checkDesktopUpdate();
-  
-  if (result.type !== 'none' && desktopUpdateCallback) {
-    desktopUpdateCallback(result);
   }
 }
 
@@ -274,29 +204,27 @@ async function determineUpdateAction(): Promise<CheckResult> {
   
   // First-time user (no stored version)
   if (!stored.buildNumber) {
-    console.log('[Prefetch] First-time user detected');
+    debug('[Prefetch] First-time user detected');
     return { action: 'first-time', server: serverVersion };
   }
   
   // Check if versions differ
   if (serverVersion.buildNumber !== stored.buildNumber) {
-    console.log(`[Prefetch] Update available: ${stored.buildNumber} → ${serverVersion.buildNumber}`);
+    debug(`[Prefetch] Update available: ${stored.buildNumber} → ${serverVersion.buildNumber}`);
     return { action: 'update', server: serverVersion };
   }
   
-  console.log('[Prefetch] Already on latest version');
+  debug('[Prefetch] Already on latest version');
   return { action: 'none', server: serverVersion };
 }
 
 /**
  * Unified check and update function
  * Handles first-time load, updates on load, and periodic checks
- * 
- * @param isManual - If true, shows toast feedback even when already up-to-date
  */
-async function checkAndUpdate(isManual: boolean = false): Promise<void> {
+async function checkAndUpdate(): Promise<void> {
   if (isUpdateInProgress) {
-    console.log('[Prefetch] Update already in progress, skipping');
+    debug('[Prefetch] Update already in progress, skipping');
     return;
   }
   
@@ -305,14 +233,8 @@ async function checkAndUpdate(isManual: boolean = false): Promise<void> {
   if (result.action === 'none') {
     const shouldWarmAssets =
       Boolean(result.server) && !hasStoredPrefetchManifestTimestamp();
-    if (isManual) {
-      const stored = getStoredVersion();
-      toast.success('Already running the latest version', {
-        description: stored.version ? `ryOS ${stored.version} (${stored.buildNumber})` : undefined,
-      });
-    }
     if (shouldWarmAssets && result.server) {
-      console.log('[Prefetch] Asset warmup flag missing, refreshing runtime assets');
+      debug('[Prefetch] Asset warmup flag missing, refreshing runtime assets');
       isUpdateInProgress = true;
       try {
         await runPrefetchWithToast(false, result.server);
@@ -350,59 +272,6 @@ async function checkAndUpdate(isManual: boolean = false): Promise<void> {
 }
 
 /**
- * Force refresh cache and show update ready toast
- * Use this for manual "Check for Updates" action
- * Only shows reboot button if version is actually new
- */
-export async function forceRefreshCache(): Promise<void> {
-  console.log('[Prefetch] Manual update check triggered...');
-  
-  // Also check for desktop updates when manually checking
-  await checkAndNotifyDesktopUpdate();
-  
-  if (isUpdateInProgress) {
-    console.log('[Prefetch] Update already in progress, skipping');
-    return;
-  }
-  
-  const serverVersion = await fetchServerVersion();
-  
-  if (!serverVersion) {
-    toast.error('Could not check for updates');
-    return;
-  }
-  
-  const stored = getStoredVersion();
-  const isNewVersion = serverVersion.buildNumber !== stored.buildNumber;
-  
-  // If already on latest version, just show success message without reboot
-  if (!isNewVersion) {
-    toast.success('Already running the latest version', {
-      description: stored.version ? `ryOS ${stored.version} (${stored.buildNumber})` : undefined,
-    });
-    return;
-  }
-  
-  isUpdateInProgress = true;
-  
-  try {
-    // Store version immediately (same early-store rationale as checkAndUpdate)
-    storeVersion(serverVersion.version, serverVersion.buildNumber, serverVersion.buildTime);
-
-    // Clear runtime caches and refetch for new version (preserves the Workbox
-    // precache so JS updates stay revision-efficient).
-    toast.dismiss('prefetch-progress');
-    clearPrefetchFlag();
-    await clearRuntimeCaches();
-    
-    // Show update ready toast with reboot button (only for new versions)
-    await runPrefetchWithToast(true, serverVersion);
-  } finally {
-    isUpdateInProgress = false;
-  }
-}
-
-/**
  * Run the prefetch logic with toast
  * @param showVersionToast - If true, shows "Updated to version X" with reload button. 
  *                           If false, just dismisses the toast on completion.
@@ -412,7 +281,7 @@ async function runPrefetchWithToast(
   showVersionToast: boolean,
   server: ServerVersion
 ): Promise<void> {
-  console.log('[Prefetch] Starting prefetch...');
+  debug('[Prefetch] Starting prefetch...');
 
   // JS chunks are now precached by the service worker (Workbox) and load from
   // cache offline, so we no longer crawl/prefetch them here. This pass only
@@ -422,8 +291,7 @@ async function runPrefetchWithToast(
   // but still finalize the version + update toast. Missing assets just load
   // on-demand (and the SW caches them then).
   if (!shouldPrefetchNow()) {
-    console.log('[Prefetch] Skipping asset warmup (data saver / slow network)');
-    track(SYSTEM_ANALYTICS.PREFETCH_SKIPPED_NETWORK, { category: "events" });
+    debug('[Prefetch] Skipping asset warmup (data saver / slow network)');
     finalizePrefetch(showVersionToast, server);
     return;
   }
@@ -432,7 +300,7 @@ async function runPrefetchWithToast(
   const manifest = await fetchIconManifest();
   if (!manifest) {
     toast.error('Failed to load asset manifest');
-    console.log('[Prefetch] Could not fetch manifest');
+    debug('[Prefetch] Could not fetch manifest');
     return;
   }
   
@@ -445,14 +313,9 @@ async function runPrefetchWithToast(
   
   if (totalItems === 0) {
     toast.info('No assets to cache');
-    console.log('[Prefetch] No assets to prefetch');
+    debug('[Prefetch] No assets to prefetch');
     return;
   }
-
-  track(SYSTEM_ANALYTICS.PREFETCH_START, {
-    category: "events",
-    total: totalItems,
-  });
   
   let overallCompleted = 0;
   
@@ -507,7 +370,7 @@ async function runPrefetchWithToast(
       }, prefetchOptions);
     }
     
-    // Prefetch static assets (textures, splash screens, etc.)
+    // Prefetch static assets (textures)
     if (assetUrls.length > 0) {
       const baseCompleted = overallCompleted;
       await prefetchUrlsWithProgress(assetUrls, 'Assets', (completed, total) => {
@@ -518,11 +381,6 @@ async function runPrefetchWithToast(
     
     // Store manifest timestamp
     storeManifestTimestamp(manifest);
-
-    track(SYSTEM_ANALYTICS.PREFETCH_COMPLETE, {
-      category: "events",
-      total: totalItems,
-    });
 
     // Dismiss the progress toast and finalize (store version + reboot toast)
     toast.dismiss(toastId);
@@ -545,7 +403,7 @@ function finalizePrefetch(
   storeVersion(server.version, server.buildNumber, server.buildTime);
 
   if (showVersionToast) {
-    console.log(`[Prefetch] Showing update toast: ${server.version} (${server.buildNumber})`);
+    debug(`[Prefetch] Showing update toast: ${server.version} (${server.buildNumber})`);
     toast.success(
       createElement(PrefetchCompleteToast, {
         version: server.version,
@@ -568,68 +426,6 @@ const STATIC_ASSETS = [
   '/assets/brushed-metal.jpg',
   '/assets/button.svg',
   '/assets/button-default.svg',
-  // Splash screens
-  '/assets/splash/hello.svg',
-  '/assets/splash/macos.svg',
-  '/assets/splash/win98.png',
-  '/assets/splash/win98.gif',
-  '/assets/splash/xp.png',
-  '/assets/splash/xp-boot.gif',
-  // Video player controls
-  '/assets/videos/play.png',
-  '/assets/videos/pause.png',
-  '/assets/videos/stop.png',
-  '/assets/videos/prev.png',
-  '/assets/videos/next.png',
-  '/assets/videos/clear.png',
-  '/assets/videos/switch.png',
-];
-
-// UI sound files in /sounds/ directory
-const UI_SOUNDS = [
-  'AlertBonk.mp3',
-  'AlertGrowl.mp3',
-  'AlertIndigo.mp3',
-  'AlertQuack.mp3',
-  'AlertSosumi.mp3',
-  'AlertTabitha.mp3',
-  'AlertWildEep.mp3',
-  'Beep.mp3',
-  'Boot.mp3',
-  'ButtonClickDown.mp3',
-  'ButtonClickUp.mp3',
-  'Click.mp3',
-  'EmailMailError.mp3',
-  'EmailMailSent.mp3',
-  'EmailNewMail.mp3',
-  'EmailNoMail.mp3',
-  'InputRadioClickDown.mp3',
-  'InputRadioClickUp.mp3',
-  'MSNNudge.mp3',
-  'MenuClose.mp3',
-  'MenuItemClick.mp3',
-  'MenuItemHover.mp3',
-  'MenuOpen.mp3',
-  'PhotoShutter.mp3',
-  'Thump.mp3',
-  'VideoTapeIn.mp3',
-  'Volume.mp3',
-  'WheelsOfTime.m4a',
-  'WindowClose.mp3',
-  'WindowCollapse.mp3',
-  'WindowControlClickDown.mp3',
-  'WindowControlClickUp.mp3',
-  'WindowExpand.mp3',
-  'WindowFocus.mp3',
-  'WindowMoveIdle.mp3',
-  'WindowMoveMoving.mp3',
-  'WindowMoveStop.mp3',
-  'WindowOpen.mp3',
-  'WindowResizeIdle.mp3',
-  'WindowResizeResizing.mp3',
-  'WindowResizeStop.mp3',
-  'WindowZoomMaximize.mp3',
-  'WindowZoomMinimize.mp3',
 ];
 
 // Max simultaneous prefetch requests. Bounded so the background warmup doesn't
@@ -690,7 +486,7 @@ async function prefetchUrlsWithProgress(
     }
   });
 
-  console.log(`[Prefetch] ${label}: ${succeeded}/${urls.length} cached`);
+  debug(`[Prefetch] ${label}: ${succeeded}/${urls.length} cached`);
   return succeeded;
 }
 
@@ -720,21 +516,12 @@ async function fetchIconManifest(): Promise<IconManifest | null> {
 }
 
 /**
- * Get all icon URLs from the icon manifest
+ * Get the URLs of the icon sets in use: Aqua, and the defaults it falls back to
  */
 function getIconUrlsFromManifest(manifest: IconManifest): string[] {
-  const urls: string[] = [];
-  
-  if (manifest.themes && typeof manifest.themes === 'object') {
-    for (const [themeName, icons] of Object.entries(manifest.themes)) {
-      if (Array.isArray(icons)) {
-        const prefix = themeName === 'default' ? '/icons/default/' : `/icons/${themeName}/`;
-        urls.push(...icons.map((icon: string) => `${prefix}${icon}`));
-      }
-    }
-  }
-  
-  return urls;
+  return ["default", ICON_THEME].flatMap((iconSet) =>
+    (manifest.themes?.[iconSet] ?? []).map((icon) => `/icons/${iconSet}/${icon}`)
+  );
 }
 
 /**
@@ -752,11 +539,11 @@ function storeManifestTimestamp(manifest: IconManifest): void {
  * Get all UI sound URLs
  */
 function getSoundUrls(): string[] {
-  return UI_SOUNDS.map(sound => `/sounds/${sound}`);
+  return Object.values(Sounds);
 }
 
 /**
- * Get all static asset URLs (textures, splash screens, etc.)
+ * Get all static asset URLs (textures)
  */
 function getStaticAssetUrls(): string[] {
   return STATIC_ASSETS;
@@ -776,7 +563,7 @@ async function clearRuntimeCaches(): Promise<void> {
       (name) => !name.startsWith('workbox-precache')
     );
     await Promise.all(runtimeCaches.map((name) => caches.delete(name)));
-    console.log(
+    debug(
       `[Prefetch] Cleared ${runtimeCaches.length} runtime caches (precache preserved):`,
       runtimeCaches
     );
@@ -788,7 +575,7 @@ async function clearRuntimeCaches(): Promise<void> {
         registration.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
       await registration?.update();
-      console.log('[Prefetch] Service worker update triggered');
+      debug('[Prefetch] Service worker update triggered');
     }
   } catch (error) {
     console.warn('[Prefetch] Failed to clear runtime caches:', error);
@@ -815,29 +602,14 @@ function createToastContent(props: {
 function startPeriodicUpdateCheck(): void {
   if (disposeUpdateCheckInterval) return; // Already running
   
-  console.log(`[Prefetch] Starting periodic update checks every ${UPDATE_CHECK_INTERVAL / 1000}s`);
+  debug(`[Prefetch] Starting periodic update checks every ${UPDATE_CHECK_INTERVAL / 1000}s`);
   
   // Paused while the tab is hidden; catches up immediately on return when a
   // check is overdue.
   disposeUpdateCheckInterval = createVisibilityGatedInterval(() => {
-    console.log('[Prefetch] Periodic update check...');
-    void (async () => {
-      await checkAndUpdate(false);
-      // Also check for desktop updates during periodic checks
-      await checkAndNotifyDesktopUpdate();
-    })();
+    debug('[Prefetch] Periodic update check...');
+    void checkAndUpdate();
   }, UPDATE_CHECK_INTERVAL);
-}
-
-/**
- * Stop periodic update checking
- */
-export function stopPeriodicUpdateCheck(): void {
-  if (disposeUpdateCheckInterval) {
-    disposeUpdateCheckInterval();
-    disposeUpdateCheckInterval = null;
-    console.log('[Prefetch] Stopped periodic update checks');
-  }
 }
 
 /**
@@ -848,6 +620,8 @@ export function stopPeriodicUpdateCheck(): void {
  * 2. Returning user with update → clear caches, prefetch, show reload toast
  * 3. Returning user, no update → do nothing
  * 4. Start periodic checks every 5 minutes
+ *
+ * The desktop app skips all of this and only records its bundled version.
  */
 export function initPrefetch(): void {
   // Clean up cache-busting param from URL after reload
@@ -860,6 +634,16 @@ export function initPrefetch(): void {
   }
   
   const runPrefetchFlow = async () => {
+    // The desktop app reads its own bundled files, so there is nothing to
+    // download or to compare against. Only record the version it shows.
+    if (isDesktop()) {
+      const bundled = await fetchServerVersion();
+      if (bundled) {
+        storeVersion(bundled.version, bundled.buildNumber, bundled.buildTime);
+      }
+      return;
+    }
+
     // Safety net: bail out if we're stuck in a reload loop
     if (isInReloadLoop()) {
       console.warn('[Prefetch] Reload loop detected, skipping update check');
@@ -868,7 +652,7 @@ export function initPrefetch(): void {
     }
 
     // Single unified check handles first-time, updates, and no-op
-    await checkAndUpdate(false);
+    await checkAndUpdate();
     
     // Start periodic update checking
     startPeriodicUpdateCheck();

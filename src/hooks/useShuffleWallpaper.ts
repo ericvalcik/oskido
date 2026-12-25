@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { useDisplaySettingsStore } from "@/stores/useDisplaySettingsStore";
-import { useChatsStore } from "@/stores/useChatsStore";
 import { loadWallpaperManifest } from "@/utils/wallpapers";
 import {
   SHUFFLE_INTERVAL_MS,
@@ -19,12 +18,8 @@ import {
  * sampling all see a real image while the persisted selection stays the shuffle
  * descriptor.
  *
- * The pick is **deterministic** for a given (signed-in user, descriptor,
- * wall-clock bucket) — see {@link pickDeterministicCandidate}. This keeps every
- * device signed into the same account showing the same wallpaper at the same
- * time, and rotating in lockstep when the bucket advances. Anonymous (logged
- * out) sessions fall back to a shared `anon` seed so a single device still stays
- * consistent across reloads.
+ * The pick is deterministic for a given descriptor and wall-clock bucket (see
+ * {@link pickDeterministicCandidate}), so it stays the same across reloads.
  *
  * Rotation is wall-clock based rather than relying solely on `setInterval`:
  * - swaps are aligned to bucket boundaries (a timeout to the next boundary, then
@@ -39,7 +34,6 @@ export function useShuffleWallpaper() {
   const setRuntimeWallpaperSource = useDisplaySettingsStore(
     (s) => s.setRuntimeWallpaperSource
   );
-  const username = useChatsStore((s) => s.username);
 
   // Keep the latest resolved source in a ref so resolution can skip redundant
   // updates without re-subscribing.
@@ -55,9 +49,7 @@ export function useShuffleWallpaper() {
     let intervalId: ReturnType<typeof setInterval> | null = null;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
     let candidates: string[] = [];
-    // Seed combines a stable per-user id and the descriptor so every device of
-    // the same user resolves the same wallpaper for a given wall-clock bucket.
-    const seed = `${username ?? "anon"}|${currentWallpaper}`;
+    const seed = `anon|${currentWallpaper}`;
     // Bucket of the last resolution, used to detect when we're overdue after the
     // tab (or the whole machine) was suspended and timers stopped firing.
     let lastBucket = shuffleBucket();
@@ -117,6 +109,6 @@ export function useShuffleWallpaper() {
       document.removeEventListener("visibilitychange", resolveIfOverdue);
       window.removeEventListener("focus", resolveIfOverdue);
     };
-    // Re-run when the descriptor or signed-in user changes.
-  }, [currentWallpaper, username, setRuntimeWallpaperSource]);
+    // Re-run when the descriptor changes.
+  }, [currentWallpaper, setRuntimeWallpaperSource]);
 }

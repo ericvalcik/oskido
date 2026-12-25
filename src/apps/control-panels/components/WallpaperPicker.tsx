@@ -14,11 +14,9 @@ import {
   Plus,
   Trash,
   Shuffle,
-  MusicNotes,
   Sun,
-  CloudSun,
 } from "@phosphor-icons/react";
-import { useDisplaySettingsStore } from "@/stores/useDisplaySettingsStore";
+import { INDEXEDDB_PREFIX, useDisplaySettingsStore } from "@/stores/useDisplaySettingsStore";
 import {
   loadWallpaperManifest,
   getWallpaperPlaceholder,
@@ -26,27 +24,17 @@ import {
 } from "@/utils/wallpapers";
 import type { WallpaperManifest as WallpaperManifestType } from "@/utils/wallpapers";
 import { useWallpaperPlaceholders } from "@/hooks/useWallpaperPlaceholders";
-import { useNowPlayingCover } from "@/hooks/useNowPlayingCover";
 import {
-  COVER_WALLPAPER,
   DAY_NIGHT_GRADIENT_WALLPAPER,
-  LYRICS_WALLPAPER,
-  WEATHER_WALLPAPER,
   buildShuffleDescriptor,
   getDayNightGradientCss,
-  getWeatherGradientCss,
-  isCoverWallpaper,
   isDayNightGradientWallpaper,
-  isLyricsWallpaper,
   isShuffleWallpaper,
-  isWeatherWallpaper,
   parseShuffleDescriptor,
   pickDeterministicCandidate,
   shuffleBucket,
   SHUFFLE_INTERVAL_MS,
 } from "@/utils/dynamicWallpaper";
-import { DEFAULT_COVER_PALETTE } from "@/hooks/useCoverPalette";
-import { useChatsStore } from "@/stores/useChatsStore";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -135,7 +123,6 @@ interface WallpaperItemProps {
   isSelected: boolean;
   onClick: () => void;
   isTile?: boolean;
-  isVideo?: boolean;
   previewUrl?: string; // For IndexedDB references
 }
 
@@ -144,12 +131,9 @@ function WallpaperItem({
   isSelected,
   onClick,
   isTile = false,
-  isVideo = false,
   previewUrl,
 }: WallpaperItemProps) {
   const { play: playClick } = useSound(Sounds.BUTTON_CLICK, 0.3);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [isLoading, setIsLoading] = useState(isVideo);
   const displayUrl = previewUrl || path;
   // Built-in photos (no preview blob, not a tile) load a small thumbnail and
   // resolve color/blur placeholders; tiles/custom use their direct URL.
@@ -162,80 +146,6 @@ function WallpaperItem({
     playClick();
     onClick();
   };
-
-  useEffect(() => {
-    if (isVideo && videoRef.current) {
-      if (isSelected) {
-        videoRef.current
-          .play()
-          .catch((err) => console.error("Error playing video:", err));
-      } else {
-        videoRef.current.pause();
-      }
-
-      // Check if video is already cached/loaded
-      if (videoRef.current.readyState >= 3) {
-        // HAVE_FUTURE_DATA or better
-        setIsLoading(false);
-      }
-    }
-  }, [isSelected, isVideo]);
-
-  const handleVideoLoaded = () => {
-    setIsLoading(false);
-  };
-
-  const handleCanPlayThrough = () => {
-    setIsLoading(false);
-  };
-
-  if (isVideo) {
-    return (
-      <button
-        type="button"
-        className="preview-button w-full aspect-video cursor-pointer hover:opacity-90 relative overflow-hidden"
-        style={{
-          boxShadow: isSelected
-            ? "0 0 0 1px var(--os-color-selection-ring-gap), 0 0 0 3px var(--os-color-selection-bg)"
-            : undefined,
-        }}
-        onClick={handleClick}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            handleClick();
-          }
-        }}
-      >
-        {isLoading && (
-          <div className="absolute inset-0 bg-neutral-700/30">
-            <div
-              className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-50"
-              style={{
-                backgroundSize: "200% 100%",
-                animation: "shimmer 2.5s infinite ease-in-out",
-              }}
-            />
-          </div>
-        )}
-        <video
-          ref={videoRef}
-          className="absolute inset-0 size-full object-cover"
-          src={displayUrl}
-          loop
-          muted
-          playsInline
-          onLoadedData={handleVideoLoaded}
-          onCanPlayThrough={handleCanPlayThrough}
-          style={{
-            objectPosition: "center center",
-            opacity: isLoading ? 0 : 1,
-            transition: "opacity 0.5s ease-in-out",
-          }}
-        />
-      </button>
-    );
-  }
 
   // Tiles are tiny and repeat at 64px, so a blur-up step is pointless — paint
   // the pattern directly.
@@ -298,8 +208,6 @@ interface SpecialTileProps {
    * Shuffle tile so its preview fades in instead of popping.
    */
   coverSource?: string;
-  /** Optional muted looping video rendered as the tile background. */
-  backgroundVideoUrl?: string;
   /**
    * Optional icon element centered in the tile and nudged slightly upward so
    * it reads as centered in the space above the label.
@@ -323,7 +231,6 @@ function SpecialTile({
   isTile = false,
   backgroundStyle,
   coverSource,
-  backgroundVideoUrl,
   icon,
   children,
   scrim = false,
@@ -359,16 +266,6 @@ function SpecialTile({
         <BlurUpImage
           lookupPath={coverSource}
           imageUrl={thumbPathForSource(coverSource) ?? coverSource}
-        />
-      )}
-      {backgroundVideoUrl && (
-        <video
-          className="absolute inset-0 size-full object-cover"
-          src={backgroundVideoUrl}
-          autoPlay
-          loop
-          muted
-          playsInline
         />
       )}
       {scrim && (
@@ -428,41 +325,23 @@ function SpecialTile({
   );
 }
 
-function LyricsPreviewOverlay() {
-  return (
-    <>
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 bg-black/20 backdrop-blur-md"
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-3 top-4 space-y-2"
-      >
-        {[
-          { align: "justify-start", width: "w-[70%]" },
-          { align: "justify-end", width: "w-[56%]" },
-        ].map(({ align, width }) => (
-          <span
-            key={align}
-            className={`flex w-full ${align}`}
-          >
-            <span
-              className={`block h-1.5 rounded-full ${width} bg-gradient-to-r from-white/18 via-white/55 to-white/18`}
-              style={{
-                backgroundSize: "200% 100%",
-                animation: "shimmer 2.8s infinite ease-in-out",
-                boxShadow: "0 1px 2px rgba(0,0,0,0.35)",
-              }}
-            />
-          </span>
-        ))}
-      </span>
-    </>
-  );
-}
-
 type PhotoCategory = string;
+
+function deriveCategoryFromWallpaper(
+  wallpaper: string
+): "tiles" | PhotoCategory {
+  if (isDayNightGradientWallpaper(wallpaper)) return "dynamic";
+  const shuffleTarget = parseShuffleDescriptor(wallpaper);
+  if (shuffleTarget) {
+    if (shuffleTarget.kind === "tiles") return "tiles";
+    return shuffleTarget.category;
+  }
+  if (wallpaper.includes("/wallpapers/tiles/")) return "tiles";
+  if (wallpaper.startsWith(INDEXEDDB_PREFIX)) return "custom";
+  const match = wallpaper.match(/\/wallpapers\/photos\/([^/]+)\//);
+  if (match) return match[1];
+  return "tiles";
+}
 
 // Wallpaper data will be loaded from the generated manifest at runtime.
 interface WallpaperPickerProps {
@@ -474,7 +353,6 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
     currentWallpaper,
     wallpaperSource,
     setWallpaper,
-    INDEXEDDB_PREFIX,
     loadCustomWallpapers,
     getWallpaperData,
   } = useWallpaper();
@@ -490,7 +368,6 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
   const setDisplayMode = useDisplaySettingsStore((s) => s.setDisplayMode);
   // Same per-user seed component used by `useShuffleWallpaper`, so the preview
   // resolves to the exact asset the desktop would (and other devices do) show.
-  const username = useChatsStore((s) => s.username);
   // Advance a tick at each wall-clock bucket boundary so inactive shuffle tile
   // previews rotate in lockstep with what shuffle would actually display.
   const [shuffleTick, setShuffleTick] = useState(() => shuffleBucket());
@@ -511,41 +388,8 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
     };
   }, []);
   const { t } = useTranslation();
-  const nowPlaying = useNowPlayingCover();
   // Preview the gradient for the current time of day (static within a session).
   const dayNightPreview = useMemo(() => getDayNightGradientCss(), []);
-  // Weather preview uses an overcast/partly-cloudy treatment so it reads as a
-  // distinct "weather" tile while still tracking the current time of day.
-  const weatherPreview = useMemo(() => getWeatherGradientCss(3), []);
-  // Static fallback preview for the lyrics tile when nothing is playing.
-  const lyricsPreview = useMemo(
-    () =>
-      `radial-gradient(circle at 18% 20%, rgba(255,255,255,0.28), transparent 28%), radial-gradient(circle at 78% 35%, ${DEFAULT_COVER_PALETTE[2]} 0%, transparent 38%), linear-gradient(135deg, ${DEFAULT_COVER_PALETTE[0]} 0%, ${DEFAULT_COVER_PALETTE[3]} 52%, ${DEFAULT_COVER_PALETTE[4]} 100%)`,
-    []
-  );
-  const deriveCategoryFromWallpaper = (
-    wallpaper: string
-  ): "tiles" | PhotoCategory => {
-    if (
-      isDayNightGradientWallpaper(wallpaper) ||
-      isWeatherWallpaper(wallpaper) ||
-      isCoverWallpaper(wallpaper) ||
-      isLyricsWallpaper(wallpaper)
-    )
-      return "dynamic";
-    const shuffleTarget = parseShuffleDescriptor(wallpaper);
-    if (shuffleTarget) {
-      if (shuffleTarget.kind === "tiles") return "tiles";
-      if (shuffleTarget.kind === "videos") return "videos";
-      return shuffleTarget.category;
-    }
-    if (wallpaper.includes("/wallpapers/tiles/")) return "tiles";
-    if (wallpaper.startsWith(INDEXEDDB_PREFIX)) return "custom";
-    if (wallpaper.includes("/wallpapers/videos/")) return "videos";
-    const match = wallpaper.match(/\/wallpapers\/photos\/([^/]+)\//);
-    if (match) return match[1];
-    return "tiles";
-  };
   type PickerState = {
     customWallpaperRefs: string[];
     customWallpaperPreviews: Record<string, string>;
@@ -604,14 +448,7 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
   const tileWallpapers = useMemo(
     () =>
       manifest
-        ? (manifest.tiles as string[]).map((p: string) => `/wallpapers/${p}`)
-        : [],
-    [manifest]
-  );
-  const videoWallpapers = useMemo(
-    () =>
-      manifest
-        ? (manifest.videos as string[]).map((p: string) => `/wallpapers/${p}`)
+        ? manifest.tiles.map((p) => `/wallpapers/${p}`)
         : [],
     [manifest]
   );
@@ -632,26 +469,21 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
   // an arbitrary random hint. `shuffleTick` keeps it rotating in lockstep.
   const pickShuffleArt = (
     arr: string[],
-    category: "tiles" | "videos" | string
+    category: "tiles" | string
   ): string | undefined =>
     pickDeterministicCandidate(
       arr,
-      `${username ?? "anon"}|${buildShuffleDescriptor(category)}`
+      `anon|${buildShuffleDescriptor(category)}`
     ) ?? undefined;
   const tileShuffleArt = useMemo(
     () => pickShuffleArt(tileWallpapers, "tiles"),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tileWallpapers, username, shuffleTick]
-  );
-  const videoShuffleArt = useMemo(
-    () => pickShuffleArt(videoWallpapers, "videos"),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [videoWallpapers, username, shuffleTick]
+    [tileWallpapers, shuffleTick]
   );
   const photoShuffleArt = useMemo(
     () => pickShuffleArt(photoWallpapers[selectedCategory] ?? [], selectedCategory),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [photoWallpapers, selectedCategory, username, shuffleTick]
+    [photoWallpapers, selectedCategory, shuffleTick]
   );
 
   // When a category's shuffle is the *active* wallpaper, mirror the concrete
@@ -662,28 +494,10 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
     ? undefined
     : wallpaperSource;
 
-  /** Leopard-era photo groups shown together, followed by Patterns and the remaining categories. */
-  const MACOS9_PHOTO_ORDER = [
-    "aqua",
-    "nature",
-    "plants",
-    "black_and_white",
-  ] as const;
-
-  const photoCategoriesLeopardPrefix = useMemo(() => {
-    const cats = Object.keys(photoWallpapers).filter(
-      (c) => c !== "custom" && c !== "videos"
-    );
-    return MACOS9_PHOTO_ORDER.filter((c) => cats.includes(c));
-  }, [photoWallpapers]);
-
-  const photoCategoriesOther = useMemo(() => {
-    const cats = Object.keys(photoWallpapers).filter(
-      (c) => c !== "custom" && c !== "videos"
-    );
-    const mac = new Set<string>([...MACOS9_PHOTO_ORDER]);
-    return cats.filter((c) => !mac.has(c)).sort((a, b) => a.localeCompare(b));
-  }, [photoWallpapers]);
+  const photoCategories = useMemo(
+    () => Object.keys(photoWallpapers).sort((a, b) => a.localeCompare(b)),
+    [photoWallpapers]
+  );
 
   // Load custom wallpapers from IndexedDB (just the references)
   useEffect(() => {
@@ -724,7 +538,7 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
     return () => {
       isActive = false;
     };
-  }, [loadCustomWallpapers, getWallpaperData, INDEXEDDB_PREFIX, customWallpapersRevision]);
+  }, [loadCustomWallpapers, getWallpaperData, customWallpapersRevision]);
 
   const handleWallpaperSelect = (path: string) => {
     setWallpaper(path);
@@ -798,7 +612,7 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
       type: "setSelectedCategory",
       category: deriveCategoryFromWallpaper(currentWallpaper),
     });
-  }, [currentWallpaper, INDEXEDDB_PREFIX]);
+  }, [currentWallpaper]);
 
   const formatCategoryLabel = (category: string) => {
     const key = `apps.control-panels.wallpaperCategories.${category}`;
@@ -808,16 +622,6 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
       .split("_")
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(" ");
-  };
-
-  // Determine if a wallpaper is a video
-  const isVideoWallpaper = (path: string, previewUrl?: string) => {
-    const url = previewUrl || path;
-    return (
-      url.endsWith(".mp4") ||
-      url.includes("video/") ||
-      (url.startsWith("https://") && /\.(mp4|webm|ogg)($|\?)/.test(url))
-    );
   };
 
   return (
@@ -850,29 +654,12 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
                   height: "1px",
                 }}
               />
-              {photoCategoriesLeopardPrefix.map((category) => (
+              {photoCategories.map((category) => (
                 <SelectItem key={category} value={category}>
                   {formatCategoryLabel(category)}
                 </SelectItem>
               ))}
-              {photoCategoriesOther.length > 0 && (
-                <SelectSeparator
-                  className="-mx-1 my-1 h-px"
-                  style={{
-                    backgroundColor: "rgba(0, 0, 0, 0.15)",
-                    border: "none",
-                    margin: "4px 0",
-                    height: "1px",
-                  }}
-                />
-              )}
-              <SelectItem value="videos">{t("common.menu.videos")}</SelectItem>
               <SelectItem value="tiles">{t("apps.control-panels.patterns")}</SelectItem>
-              {photoCategoriesOther.map((category) => (
-                <SelectItem key={category} value={category}>
-                  {formatCategoryLabel(category)}
-                </SelectItem>
-              ))}
             </SelectContent>
           </Select>
         </div>
@@ -922,48 +709,6 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
                 backgroundStyle={{ backgroundImage: dayNightPreview }}
                 icon={<Sun className="size-6 text-white" weight="fill" />}
               />
-              <SpecialTile
-                label={t("apps.control-panels.dynamicWallpapers.weather")}
-                isSelected={isWeatherWallpaper(currentWallpaper)}
-                onClick={() => handleWallpaperSelect(WEATHER_WALLPAPER)}
-                backgroundStyle={{ backgroundImage: weatherPreview }}
-                icon={<CloudSun className="size-6 text-white" weight="fill" />}
-              />
-              <SpecialTile
-                label={t("apps.control-panels.dynamicWallpapers.nowPlaying")}
-                isSelected={isCoverWallpaper(currentWallpaper)}
-                onClick={() => handleWallpaperSelect(COVER_WALLPAPER)}
-                backgroundStyle={
-                  nowPlaying.coverUrl
-                    ? {
-                        backgroundImage: `url("${nowPlaying.coverUrl}")`,
-                        backgroundSize: "cover",
-                        backgroundPosition: "center",
-                      }
-                    : undefined
-                }
-                icon={
-                  nowPlaying.coverUrl ? null : (
-                    <MusicNotes className="size-6 text-white" weight="fill" />
-                  )
-                }
-              />
-              <SpecialTile
-                label={t("apps.control-panels.dynamicWallpapers.lyrics")}
-                isSelected={isLyricsWallpaper(currentWallpaper)}
-                onClick={() => handleWallpaperSelect(LYRICS_WALLPAPER)}
-                backgroundStyle={
-                  nowPlaying.coverUrl
-                    ? {
-                        backgroundImage: `url("${nowPlaying.coverUrl}")`,
-                        backgroundSize: "cover",
-                        backgroundPosition: "center",
-                      }
-                    : { backgroundImage: lyricsPreview }
-                }
-              >
-                <LyricsPreviewOverlay />
-              </SpecialTile>
             </>
           ) : selectedCategory === "tiles" ? (
             <>
@@ -1000,35 +745,7 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
                 />
               ))}
             </>
-          ) : selectedCategory === "videos" ? (
-            <>
-              <SpecialTile
-                label={t("apps.control-panels.dynamicWallpapers.shuffle")}
-                isSelected={
-                  currentWallpaper === buildShuffleDescriptor("videos")
-                }
-                onClick={() =>
-                  handleWallpaperSelect(buildShuffleDescriptor("videos"))
-                }
-                scrim
-                backgroundVideoUrl={
-                  (currentWallpaper === buildShuffleDescriptor("videos") &&
-                    liveShuffleSource) ||
-                  videoShuffleArt
-                }
-                icon={<Shuffle className="size-6 text-white" weight="bold" />}
-              />
-              {videoWallpapers.map((path) => (
-                <WallpaperItem
-                  key={path}
-                  path={path}
-                  isSelected={currentWallpaper === path}
-                  onClick={() => handleWallpaperSelect(path)}
-                  isVideo
-                />
-              ))}
-            </>
-          )           : selectedCategory === "custom" ? (
+          ) : selectedCategory === "custom" ? (
             <>
               <button
                 type="button"
@@ -1051,10 +768,6 @@ export function WallpaperPicker({ onSelect }: WallpaperPickerProps) {
                       previewUrl={customWallpaperPreviews[path]}
                       isSelected={currentWallpaper === path}
                       onClick={() => handleWallpaperSelect(path)}
-                      isVideo={isVideoWallpaper(
-                        path,
-                        customWallpaperPreviews[path]
-                      )}
                     />
                     <button
                       type="button"

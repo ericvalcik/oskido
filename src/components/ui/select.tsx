@@ -42,32 +42,18 @@ const SelectTrigger = (
   }
 ) => {
   const { play: playClick } = useSound(Sounds.BUTTON_CLICK, 0.3);
-  const { isMacOSTheme, isWindowsTheme } = useThemeFlags();
 
   return (
     <SelectPrimitive.Trigger
       ref={ref}
       className={cn(
-        !isMacOSTheme &&
-          "flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-input bg-transparent px-3 py-2 text-sm [border-image:url('/assets/button.svg')_30_stretch] active:[border-image:url('/assets/button-default.svg')_60_stretch] focus:[border-image:url('/assets/button-default.svg')_60_stretch] border-[5px] ring-offset-background placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
-        isMacOSTheme &&
-          "macos-select-trigger os-select-trigger-macos flex w-full items-center justify-between whitespace-nowrap px-2 py-1 text-sm placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+        "macos-select-trigger os-select-trigger-macos flex w-full items-center justify-between whitespace-nowrap px-2 py-1 text-sm placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
         className
       )}
-      style={{
-        fontFamily: isWindowsTheme ? "var(--os-font-ui)" : undefined,
-        fontSize: isWindowsTheme ? "var(--os-menu-item-font-size)" : undefined,
-        ...(isWindowsTheme && { color: "black" }),
-      }}
       onClick={() => playClick()}
       {...props}
     >
       {children}
-      {!isMacOSTheme && (
-        <SelectPrimitive.Icon asChild>
-          <CaretDown size={12} className="opacity-50" weight="bold" />
-        </SelectPrimitive.Icon>
-      )}
     </SelectPrimitive.Trigger>
   );
 };
@@ -125,7 +111,7 @@ const SelectContent = (
     ref?: React.Ref<React.ElementRef<typeof SelectPrimitive.Content>>;
   }
 ) => {
-  const { isMacOSTheme, isAquaGlass } = useThemeFlags();
+  const { isAquaGlass } = useThemeFlags();
 
   return (
     <SelectPrimitive.Portal>
@@ -141,16 +127,14 @@ const SelectContent = (
           className
         )}
         style={{
-          ...(isMacOSTheme && {
-            border: "none",
-            borderRadius: "0px",
-            background: "var(--os-pinstripe-window)",
-            // Aqua Glass gets its translucency from the frosted background in
-            // themes.css; an inline opacity would block the open/close fade.
-            ...(isAquaGlass ? {} : { opacity: "0.92" }),
-            boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
-            padding: "4px 0px",
-          }),
+          border: "none",
+          borderRadius: "0px",
+          background: "var(--os-pinstripe-window)",
+          // Aqua Glass gets its translucency from the frosted background in
+          // themes.css; an inline opacity would block the open/close fade.
+          ...(isAquaGlass ? {} : { opacity: "0.92" }),
+          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
+          padding: "4px 0px",
         }}
         position={position}
         {...props}
@@ -161,7 +145,7 @@ const SelectContent = (
             "p-1",
             position === "popper" &&
               "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]",
-            isMacOSTheme && "p-0"
+            "p-0"
           )}
         >
           {children}

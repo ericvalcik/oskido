@@ -18,7 +18,7 @@
 
 import { isDesktop } from "./platform";
 
-export type ShortcutPlatform = "mac" | "other";
+type ShortcutPlatform = "mac" | "other";
 
 export interface ShortcutEnv {
   /** "mac" uses ⌘ symbols; "other" uses Ctrl/Alt/Shift text. */
@@ -32,7 +32,7 @@ export interface ShortcutEnv {
  * elsewhere). `alt` and `shift` are literal. `key` is matched case-insensitively
  * against `KeyboardEvent.key`.
  */
-export interface Combo {
+interface Combo {
   cmd?: boolean;
   alt?: boolean;
   shift?: boolean;
@@ -73,7 +73,7 @@ export type ShortcutId =
   | "hide"
   | "hideOthers";
 
-export const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
+const SHORTCUTS: Record<ShortcutId, ShortcutDef> = {
   newFile: { primary: { cmd: true, key: "n" }, browserReserved: true },
   newWindow: { primary: { cmd: true, key: "n" }, browserReserved: true },
   newFolder: {

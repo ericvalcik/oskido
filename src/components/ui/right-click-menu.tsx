@@ -9,7 +9,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuCheckboxItem,
 } from "@/components/ui/dropdown-menu";
-import { ReactNode, useCallback, useEffect } from "react";
+import { Fragment, ReactNode, useCallback, useEffect } from "react";
 import { ThemedIcon } from "@/components/shared/ThemedIcon";
 import { useSound, Sounds } from "@/hooks/useSound";
 
@@ -153,7 +153,7 @@ function renderItems(items: MenuItem[]): ReactNode {
         );
       case "radioGroup":
         return (
-          <>
+          <Fragment key={itemKey}>
             {item.items.map((ri) => {
               const isActive = item.value === ri.value;
               return (
@@ -167,7 +167,7 @@ function renderItems(items: MenuItem[]): ReactNode {
                 </DropdownMenuCheckboxItem>
               );
             })}
-          </>
+          </Fragment>
         );
       default:
         return null;

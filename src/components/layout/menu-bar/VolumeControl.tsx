@@ -15,7 +15,6 @@ import {
   Gear,
 } from "@phosphor-icons/react";
 import { useSound, Sounds } from "@/hooks/useSound";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { useLaunchApp } from "@/hooks/useLaunchApp";
 import { useAudioSettingsStoreShallow } from "@/stores/useAudioSettingsStore";
 
@@ -30,7 +29,6 @@ export function VolumeControl() {
   const { play: playVolumeChangeSound } = useSound(Sounds.VOLUME_CHANGE);
   const launchApp = useLaunchApp();
   const [menuValue, setMenuValue] = useState("");
-  const { isWindowsTheme, isWin98 } = useThemeFlags();
 
   const volumeLabel = t("common.menuBar.volume", "Volume");
 
@@ -48,23 +46,20 @@ export function VolumeControl() {
     <Menubar
       value={menuValue}
       onValueChange={setMenuValue}
-      className={`hidden sm:flex items-stretch self-stretch border-none bg-transparent p-0 space-x-0 rounded-none h-full ${
-        isWindowsTheme ? "" : "mr-2"
-      }`}
+      className="hidden sm:flex items-stretch self-stretch border-none bg-transparent p-0 space-x-0 rounded-none h-full mr-2"
     >
       <MenubarMenu value={MENU_VALUE}>
         <MenubarTrigger
           className="flex items-center justify-center px-2 border-none focus-visible:ring-0"
           title={volumeLabel}
           aria-label={volumeLabel}
-          style={{ color: isWindowsTheme && isWin98 ? "#000000" : undefined }}
         >
           {getVolumeIcon()}
         </MenubarTrigger>
         <MenubarContent
           align="center"
-          side={isWindowsTheme ? "top" : "bottom"}
-          sideOffset={isWindowsTheme ? 8 : 1}
+          side="bottom"
+          sideOffset={1}
           className="w-auto min-w-4 h-40 flex flex-col items-center justify-center"
           style={{ minWidth: "auto" }}
         >

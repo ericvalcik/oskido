@@ -6,14 +6,12 @@ import {
   resolveIconLegacyAware,
   useIconPath,
 } from "@/utils/icons";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { cn } from "@/lib/utils";
 
 export interface ThemedIconProps
   extends React.ImgHTMLAttributes<HTMLImageElement> {
-  name: string; // file name or relative path within theme folder
+  name: string; // file name or relative path within an icon set folder
   alt?: string;
-  themeOverride?: string | null; // manual override theme id
 }
 
 const SAFARI_TRANSLATE_FIX = "translateZ(0.00001px)";
@@ -81,10 +79,8 @@ const applySafariImageStabilizer = (
 export const ThemedIcon: React.FC<ThemedIconProps> = ({
   name,
   alt,
-  themeOverride,
   ...imgProps
 }) => {
-  const { currentTheme } = useThemeFlags();
   const { className, style, onError, ...restImgProps } = imgProps;
   const composedClassName = cn("themed-icon", className);
   const [recoveredSrc, setRecoveredSrc] = React.useState<string | null>(null);
@@ -98,7 +94,7 @@ export const ThemedIcon: React.FC<ThemedIconProps> = ({
   // Skip resolution for remote URLs to avoid unnecessary processing
   const resolved = isRemoteName
     ? name
-    : resolveIconLegacyAware(name, themeOverride ?? currentTheme);
+    : resolveIconLegacyAware(name);
 
   // Check if resolved is a remote URL
   const isRemoteResolved = /^https?:\/\//i.test(resolved);
@@ -113,7 +109,7 @@ export const ThemedIcon: React.FC<ThemedIconProps> = ({
     : withoutQuery;
 
   // Call hook unconditionally at the top level
-  const themedPath = useIconPath(logical, themeOverride ?? currentTheme);
+  const themedPath = useIconPath(logical);
 
   React.useEffect(() => {
     const objectUrls = objectUrlsRef.current;

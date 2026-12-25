@@ -43,19 +43,11 @@ const DropdownMenuTrigger = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.Trigger>>;
   }
 ) => {
-  const { isMacOSTheme } = useThemeFlags();
-
-  const macosTextShadow = isMacOSTheme
-    ? {
-        textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-      }
-    : {};
-
   return (
     <DropdownMenuPrimitive.Trigger
       ref={ref}
       className={className}
-      style={{ ...macosTextShadow, ...style }}
+      style={{ textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)", ...style }}
       {...props}
     />
   );
@@ -82,41 +74,23 @@ const DropdownMenuSubTrigger = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.SubTrigger>>;
   }
 ) => {
-  const { isWindowsTheme, isMacOSTheme, isSystem7Theme } = useThemeFlags();
-
   return (
     <DropdownMenuPrimitive.SubTrigger
       ref={ref}
       className={cn(
         "flex cursor-default gap-2 select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        // Open/focused submenu trigger uses the accent-derived selection fill
-        // on classic chromes; `bg-accent` goes near-black in macOS dark mode.
-        isSystem7Theme &&
-          "focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)]",
-        isMacOSTheme &&
-          "focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)]",
-        !isSystem7Theme &&
-          !isMacOSTheme &&
-          "focus:bg-accent data-[state=open]:bg-accent",
+        "focus:bg-[var(--os-color-selection-bg)] focus:text-[var(--os-color-selection-text)] data-[state=open]:bg-[var(--os-color-selection-bg)] data-[state=open]:text-[var(--os-color-selection-text)]",
         inset && "pl-8",
         className
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize:
-          isWindowsTheme || isMacOSTheme
-            ? isMacOSTheme
-              ? "var(--os-menu-subtrigger-font-size) !important"
-              : "var(--os-menu-subtrigger-font-size)"
-            : undefined,
-        ...(isMacOSTheme && {
-          borderRadius: "0px",
-          padding: "6px 12px 6px 16px",
-          margin: "1px 0",
-          WebkitFontSmoothing: "antialiased",
-          textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-        }),
+        fontFamily: "var(--os-font-ui)",
+        fontSize: "var(--os-menu-subtrigger-font-size) !important",
+        borderRadius: "0px",
+        padding: "6px 12px 6px 16px",
+        margin: "1px 0",
+        WebkitFontSmoothing: "antialiased",
+        textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
       }}
       {...props}
     >
@@ -138,7 +112,7 @@ const DropdownMenuSubContent = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.SubContent>>;
   }
 ) => {
-  const { isMacOSTheme, isAquaGlass } = useThemeFlags();
+  const { isAquaGlass } = useThemeFlags();
   const isMobile = useMediaQuery("(max-width: 768px)");
 
   return (
@@ -154,17 +128,15 @@ const DropdownMenuSubContent = (
           className
         )}
         style={{
-          ...(isMacOSTheme && {
-            border: "none",
-            borderRadius: "0px",
-            background: "var(--os-pinstripe-window)",
-            // Aqua Glass gets its translucency from the frosted background in
-            // themes.css; an inline opacity would block the open/close fade.
-            ...(isAquaGlass ? {} : { opacity: "0.92" }),
-            boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
-            padding: "4px 0px",
-            ...(isMobile ? {} : { minWidth: "180px" }),
-          }),
+          border: "none",
+          borderRadius: "0px",
+          background: "var(--os-pinstripe-window)",
+          // Aqua Glass gets its translucency from the frosted background in
+          // themes.css; an inline opacity would block the open/close fade.
+          ...(isAquaGlass ? {} : { opacity: "0.92" }),
+          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
+          padding: "4px 0px",
+          ...(isMobile ? {} : { minWidth: "180px" }),
           ...(isMobile && { minWidth: "unset" }),
           ...style,
         }}
@@ -189,7 +161,7 @@ const DropdownMenuContent = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.Content>>;
   }
 ) => {
-  const { isMacOSTheme, isAquaGlass } = useThemeFlags();
+  const { isAquaGlass } = useThemeFlags();
   const isMobile = useMediaQuery("(max-width: 768px)");
 
   return (
@@ -208,17 +180,15 @@ const DropdownMenuContent = (
           className
         )}
         style={{
-          ...(isMacOSTheme && {
-            border: "none",
-            borderRadius: "0px",
-            background: "var(--os-pinstripe-window)",
-            // Aqua Glass gets its translucency from the frosted background in
-            // themes.css; an inline opacity would block the open/close fade.
-            ...(isAquaGlass ? {} : { opacity: "0.92" }),
-            boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
-            padding: "4px 0px",
-            ...(isMobile ? {} : { minWidth: style?.minWidth ?? "180px" }),
-          }),
+          border: "none",
+          borderRadius: "0px",
+          background: "var(--os-pinstripe-window)",
+          // Aqua Glass gets its translucency from the frosted background in
+          // themes.css; an inline opacity would block the open/close fade.
+          ...(isAquaGlass ? {} : { opacity: "0.92" }),
+          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
+          padding: "4px 0px",
+          ...(isMobile ? {} : { minWidth: style?.minWidth ?? "180px" }),
           ...(isMobile && { minWidth: "unset" }),
           ...style,
         }}
@@ -240,7 +210,7 @@ const DropdownMenuItem = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.Item>>;
   }
 ) => {
-  const { isWindowsTheme, isMacOSTheme, isAquaGlass } = useThemeFlags();
+  const { isAquaGlass } = useThemeFlags();
 
   return (
     <DropdownMenuPrimitive.Item
@@ -252,21 +222,13 @@ const DropdownMenuItem = (
         "data-[state=checked]:!bg-transparent data-[state=checked]:text-foreground"
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize:
-          isWindowsTheme || isMacOSTheme
-            ? isMacOSTheme
-              ? "var(--os-menu-item-font-size) !important"
-              : "var(--os-menu-item-font-size)"
-            : undefined,
-        ...(isMacOSTheme && {
-          borderRadius: "0px",
-          padding: isAquaGlass ? "4px 10px" : "6px 20px 6px 16px",
-          margin: "1px 0",
-          WebkitFontSmoothing: "antialiased",
-          textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-        }),
+        fontFamily: "var(--os-font-ui)",
+        fontSize: "var(--os-menu-item-font-size) !important",
+        borderRadius: "0px",
+        padding: isAquaGlass ? "4px 10px" : "6px 20px 6px 16px",
+        margin: "1px 0",
+        WebkitFontSmoothing: "antialiased",
+        textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
       }}
       {...props}
     />
@@ -285,45 +247,23 @@ const DropdownMenuCheckboxItem = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.CheckboxItem>>;
   }
 ) => {
-  const {
-    isWindowsTheme,
-    isMacOSTheme,
-    isSystem7Theme,
-    isAquaMenuChrome,
-  } = useThemeFlags();
-
   return (
     <DropdownMenuPrimitive.CheckboxItem
       ref={ref}
       className={cn(
         "relative flex cursor-default select-none items-center py-1.5 pl-8 pr-2 text-sm outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-        // Theme-specific hover/focus styles
-        isSystem7Theme && "rounded-none focus:bg-black focus:text-white hover:bg-black hover:text-white mx-0",
-        isMacOSTheme && "rounded-none focus:bg-[rgba(39,101,202,0.88)] focus:text-white hover:bg-[rgba(39,101,202,0.88)] hover:text-white",
-        !isSystem7Theme && !isMacOSTheme && "rounded-sm focus:bg-accent focus:text-accent-foreground hover:bg-accent hover:text-accent-foreground",
+        "rounded-none focus:bg-[rgba(39,101,202,0.88)] focus:text-white hover:bg-[rgba(39,101,202,0.88)] hover:text-white",
         className,
         "data-[state=checked]:text-foreground"
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize:
-          isWindowsTheme || isMacOSTheme
-            ? isMacOSTheme
-              ? "var(--os-menu-item-font-size) !important"
-              : "var(--os-menu-item-font-size)"
-            : undefined,
-        ...(!isAquaMenuChrome && {
-          padding: "2px 12px 2px 32px",
-          margin: "0",
-        }),
-        ...(isMacOSTheme && {
-          borderRadius: "0px",
-          padding: "6px 20px 6px 32px",
-          margin: "1px 0",
-          WebkitFontSmoothing: "antialiased",
-          textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
-        }),
+        fontFamily: "var(--os-font-ui)",
+        fontSize: "var(--os-menu-item-font-size) !important",
+        borderRadius: "0px",
+        padding: "6px 20px 6px 32px",
+        margin: "1px 0",
+        WebkitFontSmoothing: "antialiased",
+        textShadow: "0 2px 3px rgba(0, 0, 0, 0.25)",
       }}
       checked={checked}
       {...props}
@@ -350,8 +290,6 @@ const DropdownMenuRadioItem = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.RadioItem>>;
   }
 ) => {
-  const { isWindowsTheme, isMacOSTheme } = useThemeFlags();
-
   return (
     <DropdownMenuPrimitive.RadioItem
       ref={ref}
@@ -360,9 +298,7 @@ const DropdownMenuRadioItem = (
         className
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize: isWindowsTheme ? "var(--os-menu-item-font-size)" : undefined,
+        fontFamily: "var(--os-font-ui)",
       }}
       {...props}
     >
@@ -388,8 +324,6 @@ const DropdownMenuLabel = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.Label>>;
   }
 ) => {
-  const { isWindowsTheme, isMacOSTheme } = useThemeFlags();
-
   return (
     <DropdownMenuPrimitive.Label
       ref={ref}
@@ -399,9 +333,7 @@ const DropdownMenuLabel = (
         className
       )}
       style={{
-        fontFamily:
-          isWindowsTheme || isMacOSTheme ? "var(--os-font-ui)" : undefined,
-        fontSize: isWindowsTheme ? "var(--os-menu-item-font-size)" : undefined,
+        fontFamily: "var(--os-font-ui)",
       }}
       {...props}
     />
@@ -418,25 +350,18 @@ const DropdownMenuSeparator = (
     ref?: React.Ref<React.ElementRef<typeof DropdownMenuPrimitive.Separator>>;
   }
 ) => {
-  const { isSystem7Theme, isMacOSTheme } = useThemeFlags();
-
   return (
     <DropdownMenuPrimitive.Separator
       ref={ref}
       className={cn(
         className,
-        "-mx-1 my-1 h-[1px] border-b-0",
-        !isMacOSTheme && "border-t border-muted",
-        isSystem7Theme && "border-dotted",
-        !isSystem7Theme && !isMacOSTheme && "border-solid"
+        "-mx-1 my-1 h-[1px] border-b-0"
       )}
       style={{
-        ...(isMacOSTheme && {
-          backgroundColor: "rgba(0, 0, 0, 0.15)",
-          border: "none",
-          margin: "4px 0",
-          height: "1px",
-        }),
+        backgroundColor: "rgba(0, 0, 0, 0.15)",
+        border: "none",
+        margin: "4px 0",
+        height: "1px",
       }}
       {...props}
     />

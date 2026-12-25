@@ -1,5 +1,5 @@
 /* ============================================================================
- * Aqua Glass — Mac OS X surface material variant
+ * Aqua Glass — surface material variant
  *
  * Selected via Control Panels → Appearance ("Aqua Glass"). The theme id stays
  * `macosx`, so all Aqua chrome + component behavior is reused; the difference is
@@ -7,8 +7,7 @@
  *
  * Goal: re-imagine Aqua with NO pinstripes and NO brushed metal. Instead, every
  * surface becomes a blurred translucent glass pane with a specular top shine and
- * soft, blurred highlights — the same vocabulary used by the karaoke playback
- * controls. Supports both light and dark modes.
+ * soft, blurred highlights. Supports both light and dark modes.
  *
  * Specificity notes (so these layer cleanly without touching the 500+ base
  * macosx rules):
@@ -239,12 +238,12 @@
 
 /* Brushed-metal windows keep their material/class, but in the glass theme the
    aluminum JPG is overridden so the surface renders as the same frosted glass
-   pane (used by iPod / iTunes-style windows that opt into the metal material). */
+   pane. */
 :root[data-os-theme="macosx"][data-os-aqua-material="glass"]
   .window-material-brushedmetal {
   -webkit-backdrop-filter: blur(26px) saturate(185%);
   backdrop-filter: blur(26px) saturate(185%);
-  /* Classic brushed-metal proportion (Finder, iTunes, etc.) — not the 12px
+  /* Classic brushed-metal proportion (Finder) — not the 12px
      glass pane radius used by default-material windows. */
   border-radius: var(--os-glass-r-metal) !important;
 }
@@ -275,16 +274,15 @@
 
 /* --- Frosted sidebar / list panes ------------------------------------------ */
 /* `AppSidebarPanel` (Finder sidebar, file list) pins a near-opaque
-   `bg-white/90`, and the Calendar app's inset panes (`.os-inset-pane`) pin
-   solid `bg-white` — both bury the frosted window pane. In glass, thin those
-   fills so the window's blur reads through (no extra backdrop-filter here —
+   `bg-white/90` that buries the frosted window pane. In glass, thin that fill
+   so the window's blur reads through (no extra backdrop-filter here —
    the window pane already carries it), and let nested `bg-white/90` list
    surfaces go transparent so the two layers don't stack back to opaque. */
 :root[data-os-theme="macosx"][data-os-aqua-material="glass"]:not(
     [data-os-color-scheme="dark"]
   )
   .window-body
-  :is(.os-sidebar.bg-white\/90, .os-inset-pane.bg-white) {
+  .os-sidebar.bg-white\/90 {
   background-color: rgba(255, 255, 255, 0.4) !important;
   /* Soften the inline pane chrome (border rgba(0,0,0,0.55) + hard inset
      shadow) — on frosted glass the recessed-well look reads too heavy. */
@@ -296,10 +294,7 @@
 /* Dark glass: graphite wash instead of the opaque dark slab remap above. */
 :root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
   .window-body
-  :is(
-    .os-sidebar.bg-white\/90,
-    .os-inset-pane.bg-white
-  ):not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not(.dashboard-overlay *) {
+  .os-sidebar.bg-white\/90 {
   background-color: rgba(30, 30, 34, 0.45) !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3),
@@ -307,61 +302,12 @@
 }
 
 /* Nested list surface inside the panel (e.g. Finder's file list) — the panel
-   already carries the frosted tint, so this layer goes fully transparent.
-   The `:not()` chain matches the dark-scheme `.bg-white\/90` remap so this
-   later rule wins in both schemes. */
+   already carries the frosted tint, so this layer goes fully transparent. */
 :root[data-os-theme="macosx"][data-os-aqua-material="glass"]
   .window-body
   .os-sidebar
-  .bg-white\/90:not(.ipod-force-font *):not(.karaoke-force-font *):not(.tv-cc-force-font *):not(.os-native-chrome-skip *):not(.synth-force-font *):not(.dashboard-overlay *):not(.admin-card):not(.admin-card-header):not(.admin-detail-header) {
+  .bg-white\/90 {
   background-color: transparent !important;
-}
-
-/* Panel headers ("Calendars" / "Group" / "Name") pin an inline opaque
-   aluminum gradient (`#e6e5e5 → #aeadad`). Swap it for a white/black-alpha
-   gradient so the header stays etched but lets the frost read through.
-   Selector pattern mirrors the dark-scheme header remap further up. */
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]:not(
-    [data-os-color-scheme="dark"]
-  )
-  .os-sidebar
-  > .text-\[11px\].text-center,
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]:not(
-    [data-os-color-scheme="dark"]
-  )
-  .os-sidebar
-  .text-\[11px\].text-center.font-regular,
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]:not(
-    [data-os-color-scheme="dark"]
-  )
-  .os-sidebar
-  .relative.text-\[11px\].text-center {
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.55),
-    rgba(0, 0, 0, 0.08)
-  ) !important;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45) !important;
-  border-top-color: rgba(255, 255, 255, 0.5) !important;
-  border-bottom-color: rgba(0, 0, 0, 0.35) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .os-sidebar
-  > .text-\[11px\].text-center,
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .os-sidebar
-  .text-\[11px\].text-center.font-regular,
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .os-sidebar
-  .relative.text-\[11px\].text-center {
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.1),
-    rgba(0, 0, 0, 0.3)
-  ) !important;
-  border-top-color: rgba(255, 255, 255, 0.08) !important;
-  border-bottom-color: rgba(0, 0, 0, 0.6) !important;
 }
 
 /* --- Frosted menu bar ----------------------------------------------------- */
@@ -807,279 +753,10 @@
 
 :root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
   input[data-os-search-input="true"] {
-  background-color: rgba(255, 255, 255, 0.06) !important;
   -webkit-backdrop-filter: blur(12px) saturate(180%);
   backdrop-filter: blur(12px) saturate(180%);
-  border-color: rgba(255, 255, 255, 0.16) !important;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4),
     0 1px 0 rgba(255, 255, 255, 0.05) !important;
-}
-
-/* --- App sidebar (glass) -------------------------------------------------- */
-/* Shared inset list + fading divider for Chats, Admin, Soundboard, etc. */
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .os-app-sidebar:not(.os-app-sidebar--overlay):not(.os-app-sidebar--stacked) {
-  position: relative;
-  border-right: none !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .os-app-sidebar:not(.os-app-sidebar--overlay):not(.os-app-sidebar--stacked)::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 1px;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    transparent 4%,
-    rgba(0, 0, 0, 0.05) 10%,
-    rgba(0, 0, 0, 0.05) 100%
-  );
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .os-app-sidebar:not(.os-app-sidebar--overlay):not(.os-app-sidebar--stacked)::after {
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    transparent 4%,
-    rgba(255, 255, 255, 0.06) 10%,
-    rgba(255, 255, 255, 0.06) 100%
-  );
-}
-
-/* Inset rounded rows — mirrors glass dropdown menu gutter + item radii. */
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"] .os-app-sidebar-list {
-  padding: 0 5px;
-}
-
-/* Tighten the vertical gap between sidebar rows to 1px. Tailwind v4's space-y-*
-   utility sets margin-block-end on `> :not(:last-child)` (wrapped in a
-   zero-specificity :where()), so we match the same element + property to win. */
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .os-app-sidebar-list
-  > :not(:last-child) {
-  margin-block-end: 1px !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"] .os-app-sidebar-header {
-  padding-left: 10px !important;
-  padding-right: 10px !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"] .os-app-sidebar-section {
-  padding-left: 10px !important;
-  padding-right: 10px !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"] .os-app-sidebar-item {
-  padding: 4px 10px !important;
-  border-radius: var(--os-glass-r-xs);
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .os-app-sidebar-item:hover:not([data-selected="true"]) {
-  background-color: rgba(0, 0, 0, 0.05) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .os-app-sidebar-item:hover:not([data-selected="true"]) {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-/* --- Admin main pane (glass) ---------------------------------------------- */
-/* Mirror Finder: frosted `os-sidebar` pane, transparent toolbars, translucent
-   dashboard cards, etched header bands — no pinstripe or opaque white slabs. */
-:root[data-os-theme="macosx"] .admin-toolbar {
-  background-image: none !important;
-  background-color: transparent !important;
-}
-
-/* Toolbar segment selection — same tokens as menubar open items. */
-:root[data-os-theme="macosx"] .admin-toolbar .admin-toolbar-segment {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-}
-
-:root[data-os-theme="macosx"]
-  .admin-toolbar
-  .admin-toolbar-segment[data-state="off"]:is(:hover, :active, :focus, :focus-visible) {
-  background: transparent !important;
-  color: inherit !important;
-  box-shadow: none !important;
-}
-
-:root[data-os-theme="macosx"] .admin-toolbar .admin-toolbar-segment[data-state="on"] {
-  background-color: var(--os-color-selection-bg) !important;
-  color: var(--os-color-selection-text) !important;
-  text-shadow: var(--os-color-selection-text-shadow);
-}
-
-:root[data-os-theme="macosx"]
-  .admin-toolbar
-  .admin-toolbar-segment[data-state="on"]:is(:hover, :active, :focus, :focus-visible) {
-  background-color: var(--os-color-selection-bg) !important;
-  color: var(--os-color-selection-text) !important;
-  box-shadow: none !important;
-}
-
-:root[data-os-theme="macosx"]
-  .admin-toolbar
-  .admin-toolbar-segment[data-state="on"] {
-  border-radius: 9999px !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .admin-main-pane.os-sidebar {
-  background-color: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-}
-
-/* Regular Aqua: translucent white slab over the window pinstripe, mirroring the
-   Chats content pane (`bg-white/85`) instead of letting the stripe show raw. */
-:root[data-os-theme="macosx"]:not([data-os-aqua-material="glass"])
-  .admin-main-pane.os-sidebar {
-  background-color: rgba(255, 255, 255, 0.85) !important;
-  background-image: none !important;
-  box-shadow: none !important;
-}
-
-:root[data-os-theme="macosx"]:not([data-os-aqua-material="glass"])[data-os-color-scheme="dark"]
-  .admin-main-pane.os-sidebar {
-  background-color: rgba(31, 31, 34, 0.85) !important;
-}
-
-:root[data-os-theme="macosx"]:not([data-os-aqua-material="glass"]) .admin-card {
-  background-color: rgba(255, 255, 255, 0.9) !important;
-}
-
-:root[data-os-theme="macosx"]:not([data-os-aqua-material="glass"])[data-os-color-scheme="dark"]
-  .admin-card {
-  background-color: rgba(31, 31, 34, 0.92) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]:not(
-    [data-os-color-scheme="dark"]
-  )
-  .admin-card {
-  background-color: rgba(255, 255, 255, 0.32) !important;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-color: rgba(0, 0, 0, 0.18) !important;
-  border-radius: var(--os-glass-r-admin-card) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .admin-card {
-  background-color: rgba(28, 28, 32, 0.52) !important;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  border-radius: var(--os-glass-r-admin-card) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]:not(
-    [data-os-color-scheme="dark"]
-  )
-  .admin-zebra-row:nth-child(odd):not([data-state="selected"]) {
-  background-color: rgba(0, 0, 0, 0.055) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]:not(
-    [data-os-color-scheme="dark"]
-  )
-  .admin-zebra-row:hover:not([data-state="selected"]) {
-  background-color: rgba(0, 0, 0, 0.085) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .admin-zebra-row:nth-child(odd):not([data-state="selected"]) {
-  background-color: rgba(255, 255, 255, 0.075) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .admin-zebra-row:hover:not([data-state="selected"]) {
-  background-color: rgba(255, 255, 255, 0.11) !important;
-}
-
-/* Admin → Cursor Agents: semi-transparent amber for running rows (overrides zebra) */
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .admin-cursor-agents-panel
-  .admin-cursor-agent-running-row {
-  background-color: rgba(251, 191, 36, 0.12) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .admin-cursor-agents-panel
-  .admin-cursor-agent-running-row:nth-child(odd) {
-  background-color: rgba(251, 191, 36, 0.18) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .admin-cursor-agents-panel
-  .admin-cursor-agent-running-row:hover {
-  background-color: rgba(251, 191, 36, 0.22) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .admin-cursor-agents-panel
-  .admin-cursor-agent-running-row {
-  background-color: rgba(251, 191, 36, 0.1) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .admin-cursor-agents-panel
-  .admin-cursor-agent-running-row:nth-child(odd) {
-  background-color: rgba(251, 191, 36, 0.14) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .admin-cursor-agents-panel
-  .admin-cursor-agent-running-row:hover {
-  background-color: rgba(251, 191, 36, 0.18) !important;
-}
-
-:root[data-os-theme="macosx"] .admin-card-header {
-  background-color: transparent !important;
-}
-
-:root[data-os-theme="macosx"]:not([data-os-aqua-material="glass"]) .admin-card-header {
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.45),
-    rgba(0, 0, 0, 0.03)
-  ) !important;
-  border-bottom-color: rgba(0, 0, 0, 0.08) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]:not(
-    [data-os-color-scheme="dark"]
-  )
-  :is(.admin-card-header, .admin-detail-header) {
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.14),
-    rgba(0, 0, 0, 0.02)
-  ) !important;
-  border-bottom-color: rgba(0, 0, 0, 0.08) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  :is(.admin-card-header, .admin-detail-header) {
-  background: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.04),
-    rgba(0, 0, 0, 0.06)
-  ) !important;
-  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 /* Finder / metal-toolbar inset groups keep the classic 4px grouped slab in glass
@@ -1301,15 +978,12 @@
      pill-like if we scale these with --os-glass-radius-factor. */
   --os-glass-r-select: 6px;
   --os-glass-r-select-gloss: 5px;
-  --os-glass-r-select-group: 6px;
   --os-glass-r-inset: calc(6px * var(--os-glass-radius-factor));
   --os-glass-r-md: calc(10px * var(--os-glass-radius-factor));
   --os-glass-r-dialog: calc(7.2px * var(--os-glass-radius-factor));
   --os-glass-r-lg: calc(12px * var(--os-glass-radius-factor));
   --os-glass-r-metal: calc(0.6rem * var(--os-glass-radius-factor));
   --os-glass-r-dock: calc(13px * var(--os-glass-radius-factor));
-  --os-glass-r-bubble: 16px;
-  --os-glass-r-admin-card: calc(12px * var(--os-glass-radius-factor));
 }
 
 :root[data-os-theme="macosx"][data-os-aqua-material="glass"]
@@ -1342,34 +1016,8 @@
 }
 
 :root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  :is(.macos-select-trigger::before, .aqua-select-btn::before) {
+  :is(.macos-select-trigger, .aqua-select-btn)::before {
   border-radius: var(--os-glass-r-select-gloss) var(--os-glass-r-select-gloss) 0 0 !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .aqua-select-group
-  .aqua-select-btn:first-child {
-  border-top-left-radius: var(--os-glass-r-select-group) !important;
-  border-bottom-left-radius: var(--os-glass-r-select-group) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .aqua-select-group
-  .aqua-select-btn:last-child {
-  border-top-right-radius: var(--os-glass-r-select-group) !important;
-  border-bottom-right-radius: var(--os-glass-r-select-group) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .aqua-select-group
-  .aqua-select-btn:first-child::before {
-  border-top-left-radius: var(--os-glass-r-select-group) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .aqua-select-group
-  .aqua-select-btn:last-child::before {
-  border-top-right-radius: var(--os-glass-r-select-group) !important;
 }
 
 :root[data-os-theme="macosx"][data-os-aqua-material="glass"] .macosx-dialog {
@@ -1384,55 +1032,6 @@
   border-radius: var(--os-glass-r-sm) var(--os-glass-r-sm) 0 0;
 }
 
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"] .chat-bubble {
-  border-radius: var(--os-glass-r-bubble) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"] .chat-bubble::before {
-  border-radius: var(--os-glass-r-bubble) var(--os-glass-r-bubble) 4px 4px;
-}
-
-/* Chat input reads as a frosted glass pill — keep it more translucent than the
-   default input well so the content/wallpaper shows through (the unlayered
-   `.os-themed-input` background otherwise wins over the component's bg-white/40). */
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .chat-glass-input.os-themed-input,
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .chat-glass-input.os-themed-input:hover:not(:focus),
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .chat-glass-input.os-themed-input:focus {
-  background-color: rgba(255, 255, 255, 0.4) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .chat-glass-input.os-themed-input,
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .chat-glass-input.os-themed-input:hover:not(:focus),
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .chat-glass-input.os-themed-input:focus {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-}
-
-/* AirDrop radar surface — translucent gradient so the frosted window pane shows
-   through instead of the opaque classic-Aqua silver gradient. */
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"]
-  .finder-airdrop-surface {
-  background-image: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.22),
-    rgba(255, 255, 255, 0.06)
-  ) !important;
-}
-
-:root[data-os-theme="macosx"][data-os-aqua-material="glass"][data-os-color-scheme="dark"]
-  .finder-airdrop-surface {
-  background-image: linear-gradient(
-    to bottom,
-    rgba(255, 255, 255, 0.06),
-    rgba(255, 255, 255, 0.02)
-  ) !important;
-}
-
 /* --- Squircle corners (progressive enhancement) --------------------------- */
 /* Bump the shared radius factor to 1.84× and add corner-shape — squircles
    curve tighter so they need the full compensation; round arcs use the 1.3×
@@ -1443,7 +1042,6 @@
     --os-glass-radius-factor: 1.84;
     --os-glass-r-select: calc(8px * var(--os-glass-radius-factor));
     --os-glass-r-select-gloss: calc(7px * var(--os-glass-radius-factor));
-    --os-glass-r-select-group: calc(6px * var(--os-glass-radius-factor));
   }
 
   /* NOTE: pseudo-elements are invalid inside :is()/:where() and get silently
@@ -1461,7 +1059,6 @@
       .os-btn-aqua-select,
       .macosx-dialog,
       .rounded-os,
-      .admin-card,
       [data-radix-popper-content-wrapper]
         :where(
           [role="menu"],
@@ -1480,18 +1077,6 @@
   :root[data-os-theme="macosx"][data-os-aqua-material="glass"]
     .aqua-select-btn::before {
     corner-shape: var(--os-corner-shape);
-  }
-
-  /* Chat bubbles keep circular arcs — squircling distorts the compact pill. */
-  :root[data-os-theme="macosx"][data-os-aqua-material="glass"] .chat-bubble {
-    --os-glass-r-bubble: 16px;
-    border-radius: var(--os-glass-r-bubble) !important;
-    corner-shape: round;
-  }
-
-  :root[data-os-theme="macosx"][data-os-aqua-material="glass"] .chat-bubble::before {
-    corner-shape: round;
-    border-radius: var(--os-glass-r-bubble) var(--os-glass-r-bubble) 4px 4px !important;
   }
 
   :root[data-os-theme="macosx"][data-os-aqua-material="glass"]
@@ -1532,10 +1117,6 @@
       [role="menuitemradio"],
       [role="option"]
     ) {
-    corner-shape: var(--os-corner-shape);
-  }
-
-  :root[data-os-theme="macosx"][data-os-aqua-material="glass"] .os-app-sidebar-item {
     corner-shape: var(--os-corner-shape);
   }
 

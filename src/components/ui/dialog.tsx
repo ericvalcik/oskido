@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 import { OS_SHELL_TEXT_SCALE_CLASS } from "@/lib/themeChrome";
 import { useSound, Sounds } from "@/hooks/useSound";
 import { useVibration } from "@/hooks/useVibration";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { TrafficLightButton } from "@/components/shared/TrafficLightButton";
 
 const Dialog = ({
@@ -71,8 +70,6 @@ const DialogContent = (
     ref?: React.Ref<React.ElementRef<typeof DialogPrimitive.Content>>;
   }
 ) => {
-  const { isWindowsTheme, isMacOSTheme, isSystem7Theme } = useThemeFlags();
-
   // Function to clean up pointer-events
   const cleanupPointerEvents = React.useCallback(() => {
     // Use RAF to ensure this runs after animations complete
@@ -87,27 +84,10 @@ const DialogContent = (
   }, [cleanupPointerEvents]);
 
   const getDialogContentClasses = () => {
-    if (isWindowsTheme) {
-      return cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full min-w-0 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 p-0 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 origin-center",
-        "window", // Use xp.css window class
-        className
-      );
-    }
-
-    if (isMacOSTheme) {
-      return cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full min-w-0 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-os-window-bg p-0 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 origin-center overflow-hidden",
-        // Ensure all descendant buttons use 13px text size in macOSX dialogs
-        "border-[length:var(--os-metrics-border-width)] border-os-window shadow-os-window macosx-dialog [&_button]:text-[length:var(--os-typography-button)]",
-        className
-      );
-    }
-
-    // Default System 7 style
     return cn(
-      "fixed left-[50%] top-[50%] z-50 grid w-full min-w-0 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-0 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 origin-center",
-      "bg-os-window-bg border-[length:var(--os-metrics-border-width)] border-os-window shadow-os-window",
+      "fixed left-[50%] top-[50%] z-50 grid w-full min-w-0 max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-os-window-bg p-0 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 origin-center overflow-hidden",
+      // Ensure all descendant buttons use 13px text size in macOSX dialogs
+      "border-[length:var(--os-metrics-border-width)] border-os-window shadow-os-window macosx-dialog [&_button]:text-[length:var(--os-typography-button)]",
       className
     );
   };
@@ -126,18 +106,12 @@ const DialogContent = (
         <div
           className={cn(
             "flex min-h-0 min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden",
-            isMacOSTheme && OS_SHELL_TEXT_SCALE_CLASS
+            OS_SHELL_TEXT_SCALE_CLASS
           )}
-          style={
-            isMacOSTheme
-              ? {
-                  backgroundColor: "var(--os-color-window-bg)",
-                  backgroundImage: "var(--os-pinstripe-window)",
-                }
-              : isSystem7Theme
-              ? { backgroundColor: "var(--os-color-panel-bg)" }
-              : undefined
-          }
+          style={{
+            backgroundColor: "var(--os-color-window-bg)",
+            backgroundImage: "var(--os-pinstripe-window)",
+          }}
         >
           {children}
         </div>
@@ -153,64 +127,46 @@ const DialogHeader = ({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => {
   const { t } = useTranslation();
-  const { isWinXp, isWindowsTheme, isMacOSTheme } = useThemeFlags();
   const closeRef = React.useRef<HTMLButtonElement>(null);
 
-  if (isWindowsTheme) {
-    return (
-      <div
-        className={cn("title-bar", className)}
-        style={isWinXp ? { minHeight: "30px" } : undefined}
-        {...props}
-      >
-        <div className="title-bar-text">{children}</div>
-        <div className="title-bar-controls">
-          <DialogPrimitive.Close asChild>
-            <button aria-label={t("common.dialog.close")} data-action="close" />
-          </DialogPrimitive.Close>
-        </div>
+  return (
+    <div
+      className={cn(
+        "flex items-center shrink-0 h-6 min-h-[1.25rem] mx-0 mb-0 px-[0.1rem] py-[0.1rem] select-none cursor-move user-select-none z-50 draggable-area macosx-dialog-header",
+        className
+      )}
+      style={{
+        borderRadius: "8px 8px 0px 0px",
+        backgroundImage: "var(--os-pinstripe-titlebar)",
+        borderBottom: "1px solid var(--os-color-titlebar-border, rgba(0, 0, 0, 0.1))",
+      }}
+      {...props}
+    >
+      {/* Traffic Light Buttons */}
+      <DialogPrimitive.Close ref={closeRef} className="hidden" />
+      <div className="group/traffic flex items-center gap-2 ml-1.5">
+        <TrafficLightButton
+          color="red"
+          onClick={() => closeRef.current?.click()}
+          isForeground={true}
+          ariaLabel={t("common.dialog.close")}
+        />
+        <TrafficLightButton
+          color="yellow"
+          onClick={() => {}}
+          isForeground={false}
+          ariaLabel={t("common.window.minimizeDisabled")}
+        />
+        <TrafficLightButton
+          color="green"
+          onClick={() => {}}
+          isForeground={false}
+          ariaLabel={t("common.window.maximizeDisabled")}
+        />
       </div>
-    );
-  }
 
-  if (isMacOSTheme) {
-    return (
-      <div
-        className={cn(
-          "flex items-center shrink-0 h-6 min-h-[1.25rem] mx-0 mb-0 px-[0.1rem] py-[0.1rem] select-none cursor-move user-select-none z-50 draggable-area macosx-dialog-header",
-          className
-        )}
-        style={{
-          borderRadius: "8px 8px 0px 0px",
-          backgroundImage: "var(--os-pinstripe-titlebar)",
-          borderBottom: "1px solid var(--os-color-titlebar-border, rgba(0, 0, 0, 0.1))",
-        }}
-        {...props}
-      >
-        {/* Traffic Light Buttons */}
-        <DialogPrimitive.Close ref={closeRef} className="hidden" />
-        <div className="group/traffic flex items-center gap-2 ml-1.5">
-          <TrafficLightButton
-            color="red"
-            onClick={() => closeRef.current?.click()}
-            isForeground={true}
-            ariaLabel={t("common.dialog.close")}
-          />
-          <TrafficLightButton
-            color="yellow"
-            onClick={() => {}}
-            isForeground={false}
-            ariaLabel={t("common.window.minimizeDisabled")}
-          />
-          <TrafficLightButton
-            color="green"
-            onClick={() => {}}
-            isForeground={false}
-            ariaLabel={t("common.window.maximizeDisabled")}
-          />
-        </div>
-
-        {/* Title */}
+      {/* Title */}
+      <DialogPrimitive.Title asChild>
         <span
           className="select-none mx-auto px-2 py-0 h-full flex items-center whitespace-nowrap overflow-hidden text-ellipsis max-w-[80%] text-[13px] text-os-titlebar-active-text"
           style={{
@@ -220,35 +176,10 @@ const DialogHeader = ({
         >
           <span className="truncate">{children}</span>
         </span>
+      </DialogPrimitive.Title>
 
-        {/* Spacer to balance the traffic lights */}
-        <div className="mr-2 w-12 h-4" />
-      </div>
-    );
-  }
-
-  // Default System 7 style
-  return (
-    <div
-      className={cn(
-        "flex items-center shrink-0 h-os-titlebar min-h-[1.5rem] mx-0 my-[0.1rem] mb-0 px-[0.1rem] py-[0.2rem] select-none cursor-move border-b-[1.5px] user-select-none z-50 draggable-area border-b-os-window",
-        className
-      )}
-      style={{
-        background: `var(--os-color-titlebar-pattern, none) 0 0 / 6.6666666667% 13.3333333333% repeat padding-box content-box, white`,
-      }}
-      {...props}
-    >
-      <DialogPrimitive.Close asChild>
-        <div className="relative ml-2 size-4 cursor-default select-none">
-          <div className="absolute inset-0 -m-2" />
-          <div className="size-4 bg-os-button-face shadow-[0_0_0_1px_var(--os-color-button-face)] border-2 border-os-window hover:bg-neutral-200 active:bg-neutral-300 flex items-center justify-center" />
-        </div>
-      </DialogPrimitive.Close>
-      <div className="select-none mx-auto bg-os-button-face px-2 py-0 h-full flex items-center justify-center text-os-titlebar-active-text">
-        {children}
-      </div>
-      <div className="mr-2 size-4" />
+      {/* Spacer to balance the traffic lights */}
+      <div className="mr-2 w-12 h-4" />
     </div>
   );
 };

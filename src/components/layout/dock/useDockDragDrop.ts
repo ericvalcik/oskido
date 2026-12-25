@@ -1,3 +1,4 @@
+import { debug } from "@/utils/debug";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppId } from "@/config/appRegistry";
 import { appRegistry } from "@/config/appRegistry";
@@ -8,7 +9,7 @@ const REORDER_DELAY = 150;
 const REORDER_COOLDOWN = 300;
 const SWAP_THRESHOLD = 0.65;
 
-export interface UseDockDragDropParams {
+interface UseDockDragDropParams {
   pinnedItems: DockItem[];
   effectiveDockScale: number;
   scaledPadding: number;
@@ -35,6 +36,27 @@ export function useDockDragDrop({
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
   const [isDraggedOutside, setIsDraggedOutside] = useState(false);
   const [isDividerDropTarget, setIsDividerDropTarget] = useState(false);
+
+  // A drop on the Trash or elsewhere doesn't reach the Dock's own handlers.
+  // `dragend` alone is not enough: it is lost when the dragged item goes away.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const closeGap = () => {
+      clearTimeout(timer);
+      // After the handlers of this event, which still need the index
+      timer = setTimeout(() => {
+        setExternalDragIndex(null);
+        setIsDividerDropTarget(false);
+      });
+    };
+    window.addEventListener("drop", closeGap, true);
+    window.addEventListener("dragend", closeGap, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("drop", closeGap, true);
+      window.removeEventListener("dragend", closeGap, true);
+    };
+  }, []);
 
   const calculateDropIndex = useCallback(
     (clientX: number): number => {
@@ -107,9 +129,9 @@ export function useDockDragDrop({
         }
 
         const data = JSON.parse(jsonData);
-        console.log("[Dock] Drop data:", data);
+        debug("[Dock] Drop data:", data);
 
-        const { path, name, appId, aliasType, aliasTarget } = data;
+        const { path, appId, aliasType, aliasTarget } = data;
 
         let newItem: DockItem | null = null;
 
@@ -122,23 +144,13 @@ export function useDockDragDrop({
           if (appFile?.appId) {
             newItem = { type: "app", id: appFile.appId };
           }
-        } else if (path && (path.endsWith(".app") || path.endsWith(".html"))) {
-          const file = getFileItem(path);
-          const fileName = path.split("/").pop()?.replace(/\.(app|html)$/i, "") || name;
-          newItem = {
-            type: "file",
-            id: `file-${path}`,
-            path,
-            name: fileName,
-            icon: file?.icon,
-          };
         }
 
-        console.log("[Dock] Adding item:", newItem, "at index:", dropIndex);
+        debug("[Dock] Adding item:", newItem, "at index:", dropIndex);
 
         if (newItem) {
           const added = addDockItem(newItem, dropIndex);
-          console.log("[Dock] Item added:", added);
+          debug("[Dock] Item added:", added);
         }
       } catch (err) {
         console.warn("[Dock] Failed to handle drop:", err);

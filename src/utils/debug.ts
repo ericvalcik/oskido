@@ -1,8 +1,8 @@
 /**
  * Lightweight debug logger that is silent in production by default.
  *
- * Many stores/hooks emit `console.log` traces on routine actions (login, room
- * fetch, sync, library migration). These are useful in development but spam
+ * Many stores/hooks trace routine actions (file operations, launches, library
+ * migration). These are useful in development but spam
  * the console in production. Route those debug-level traces through `debug()`
  * so they only print when:
  *
@@ -35,20 +35,4 @@ function isDebugEnabled(): boolean {
 /** Production-silent `console.log`. */
 export function debug(...args: unknown[]): void {
   if (isDebugEnabled()) console.log(...args);
-}
-
-/**
- * Production-silent logger bound to a `[scope]` prefix.
- *
- * @example
- *   const log = createDebugLogger("ChatsStore");
- *   log("Fetching rooms…");
- */
-export function createDebugLogger(
-  scope: string
-): (...args: unknown[]) => void {
-  const prefix = `[${scope}]`;
-  return (...args: unknown[]): void => {
-    if (isDebugEnabled()) console.log(prefix, ...args);
-  };
 }

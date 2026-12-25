@@ -1,14 +1,11 @@
+import { debug } from "@/utils/debug";
 import { useSound, Sounds } from "@/hooks/useSound";
 import { memo, useCallback, useEffect, useReducer, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { isTouchDevice } from "@/utils/device";
 import { usePointerLongPress } from "@/hooks/usePointerLongPress";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
+import { isImageFile } from "@/utils/indexedDBOperations";
 import { ThemedIcon } from "@/components/shared/ThemedIcon";
-import {
-  BOOK_FILE_ICON_PATH,
-  isEpubFile,
-} from "@/apps/finder/utils/fileSystemHelpers";
 
 interface FileIconProps {
   name: string;
@@ -71,8 +68,6 @@ export const FileIcon = memo(function FileIcon({
 }: FileIconProps) {
   const { t } = useTranslation();
   const { play: playClick } = useSound(Sounds.BUTTON_CLICK, 0.3);
-  const { isWinXp: isWindowsTheme, isWin98: isWin98Theme, isMacOSTheme } =
-    useThemeFlags();
   const isFinderContext = context === "finder";
   const initialState: PreviewState = {
     imgSrc: contentUrl,
@@ -144,18 +139,7 @@ export const FileIcon = memo(function FileIcon({
     }
   }, [contentUrl, content, fallbackToIcon]);
 
-  const isImage = () => {
-    const ext = name.split(".").pop()?.toLowerCase();
-    return ["jpg", "jpeg", "png", "gif", "webp", "bmp"].includes(ext || "");
-  };
-
-  const isMusicFile = () => {
-    const ext = name.split(".").pop()?.toLowerCase();
-    return ["mp3", "m4a", "wav", "aac", "flac", "ogg"].includes(ext || "");
-  };
-
   const getIconPath = () => {
-    if (!isDirectory && isEpubFile(name)) return BOOK_FILE_ICON_PATH;
     if (icon) return icon;
     if (isDirectory) return "/icons/directory.png"; // legacy logical path
     if (name.endsWith(".txt") || name.endsWith(".md"))
@@ -208,7 +192,7 @@ export const FileIcon = memo(function FileIcon({
     ) {
       // Only try once per blob to avoid loops
       if (!attemptedUrlsRef.current.has("blob-retry")) {
-        console.log(`[FileIcon] Retrying with new URL for ${name}`);
+        debug(`[FileIcon] Retrying with new URL for ${name}`);
         attemptedUrlsRef.current.add("blob-retry");
 
         // Revoke current URL
@@ -218,7 +202,7 @@ export const FileIcon = memo(function FileIcon({
         const newUrl = URL.createObjectURL(contentRef.current);
         blobUrlRef.current = newUrl;
         dispatch({ type: "setImage", imgSrc: newUrl });
-        console.log(
+        debug(
           `[FileIcon] Created new URL for ${name}: ${newUrl.substring(
             0,
             50
@@ -229,13 +213,12 @@ export const FileIcon = memo(function FileIcon({
     }
 
     // Otherwise fall back to icon
-    console.log(`[FileIcon] Falling back to icon for ${name}`);
+    debug(`[FileIcon] Falling back to icon for ${name}`);
     dispatch({ type: "fallback" });
   }, [fallbackToIcon, imgSrc, name]);
 
   const renderIcon = () => {
-    // Show thumbnail for images or music files with cover art
-    if ((isImage() || isMusicFile()) && imgSrc && !fallbackToIcon) {
+    if (isImageFile({ name }) && imgSrc && !fallbackToIcon) {
       return (
         <div
           className={`relative ${sizes.icon} flex items-center justify-center`}
@@ -329,9 +312,7 @@ export const FileIcon = memo(function FileIcon({
 
   return (
     <div
-      className={`flex flex-col items-center justify-start cursor-default ${
-        isMacOSTheme ? "gap-0 pb-1" : "gap-0"
-      } ${sizes.container} ${className}`}
+      className={`flex flex-col items-center justify-start cursor-default gap-0 pb-1 ${sizes.container} ${className}`}
       onDoubleClick={handleDoubleClick}
       onPointerDown={onPointerDown}
       onClick={handleClick}
@@ -350,32 +331,25 @@ export const FileIcon = memo(function FileIcon({
       </div>
       <div className={`${sizes.labelMinH} flex items-start justify-center`}>
         <span
-          className={`px-1 file-icon-label text-center leading-tight line-clamp-2 break-words ${sizes.text} ${
-            isMacOSTheme ? "rounded" : ""
-          } ${isMacOSTheme && !isFinderContext ? "font-bold" : ""} ${
+          className={`px-1 file-icon-label text-center leading-tight line-clamp-2 break-words ${sizes.text} rounded ${!isFinderContext ? "font-bold" : ""} ${
             isSelected
               ? ""
-              : isWin98Theme
-              ? "bg-white text-black"
-              : (isWindowsTheme || isMacOSTheme) && !isFinderContext
-              ? "bg-transparent text-white"
-              : isMacOSTheme && isFinderContext
-              ? // Finder file labels (Mac OS X): transparent so the label
-                // blends with the file pane background. This also lets dark
-                // mode stay clean — text inherits the window-body color
-                // cascade instead of stamping a white pill on every icon.
-                "bg-transparent text-os-text-primary"
-              : "bg-white text-black"
+              : isFinderContext
+                ? // Finder file labels (Mac OS X): transparent so the label
+                  // blends with the file pane background. This also lets dark
+                  // mode stay clean — text inherits the window-body color
+                  // cascade instead of stamping a white pill on every icon.
+                  "bg-transparent text-os-text-primary"
+                : "bg-transparent text-white"
           }`}
+          data-file-name="true"
           data-selected={isSelected ? "true" : undefined}
           style={{
-            ...(!isSelected && (isWindowsTheme || isMacOSTheme) && !isFinderContext
-              ? isMacOSTheme
-                ? {
-                    textShadow:
-                      "rgba(0, 0, 0, 0.9) 0px 1px 0px, rgba(0, 0, 0, 0.85) 0px 1px 3px, rgba(0, 0, 0, 0.45) 0px 2px 3px",
-                  }
-                : { textShadow: "1px 1px 2px rgba(0, 0, 0, 0.8)" }
+            ...(!isSelected && !isFinderContext
+              ? {
+                  textShadow:
+                    "rgba(0, 0, 0, 0.9) 0px 1px 0px, rgba(0, 0, 0, 0.85) 0px 1px 3px, rgba(0, 0, 0, 0.45) 0px 2px 3px",
+                }
               : {}),
           }}
         >

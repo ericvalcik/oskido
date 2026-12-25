@@ -3,7 +3,6 @@ import { Menubar } from "@/components/ui/menubar";
 import { AppleMenu } from "../AppleMenu";
 import { AppMenu } from "../AppMenu";
 import { useAppStoreShallow } from "@/stores/useAppStore";
-import { useDisplaySettingsStoreShallow } from "@/stores/useDisplaySettingsStore";
 import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { useWallpaperMenubarText } from "@/hooks/useWallpaperMenubarText";
 import { useIsPhone } from "@/hooks/useIsPhone";
@@ -15,7 +14,6 @@ import { DefaultMenuItems } from "./DefaultMenuItems";
 import { Clock } from "./MenuBarClock";
 import { VolumeControl } from "./VolumeControl";
 import { OfflineIndicator } from "./OfflineIndicator";
-import { CloudSyncIndicator } from "./CloudSyncIndicator";
 import { ExposeButton } from "./ExposeButton";
 import { SpotlightMenuBarButton } from "./SpotlightMenuBarButton";
 import { useDesktopFullscreen } from "./useDesktopFullscreen";
@@ -33,11 +31,10 @@ export function MacTopMenuBar({ children }: MacTopMenuBarProps) {
     exposeMode: s.exposeMode,
   }));
 
-  const debugMode = useDisplaySettingsStoreShallow((s) => s.debugMode);
   const foregroundInstance = getForegroundInstance();
   const hasActiveApp = !!foregroundInstance;
 
-  const { isMacOSTheme, isMacTheme, isAquaGlass } = useThemeFlags();
+  const { isAquaGlass } = useThemeFlags();
   const { textColor: glassMenubarText, tone: glassMenubarTone } =
     useWallpaperMenubarText(isAquaGlass);
   const isPhone = useIsPhone();
@@ -46,7 +43,7 @@ export function MacTopMenuBar({ children }: MacTopMenuBarProps) {
 
   const isWindowsPlatform = isDesktopWindows();
   const isDesktopMacMenubar =
-    isDesktopApp && !isWindowsPlatform && isMacTheme;
+    isDesktopApp && !isWindowsPlatform;
   const needsTrafficLightClearance = isDesktopMacMenubar && !isFullscreen;
   const menuBarHeight = needsTrafficLightClearance
     ? "32px"
@@ -59,31 +56,21 @@ export function MacTopMenuBar({ children }: MacTopMenuBarProps) {
       style={{
         background: isAquaGlass
           ? "transparent"
-          : isMacOSTheme
-            ? "var(--os-color-menubar-surface, rgba(248, 248, 248, 0.85))"
-            : "var(--os-color-menubar-bg)",
+          : "var(--os-color-menubar-surface, rgba(248, 248, 248, 0.85))",
         backgroundImage: isAquaGlass
           ? undefined
-          : isMacOSTheme
-            ? "var(--os-pinstripe-menubar)"
-            : undefined,
+          : "var(--os-pinstripe-menubar)",
         backdropFilter: isAquaGlass
           ? undefined
-          : isMacOSTheme
-            ? "blur(20px)"
-            : undefined,
+          : "blur(20px)",
         WebkitBackdropFilter: isAquaGlass
           ? undefined
-          : isMacOSTheme
-            ? "blur(20px)"
-            : undefined,
+          : "blur(20px)",
         boxShadow: isAquaGlass
           ? undefined
-          : isMacOSTheme
-            ? "0 2px 8px rgba(0, 0, 0, 0.15)"
-            : undefined,
+          : "0 2px 8px rgba(0, 0, 0, 0.15)",
         fontFamily: "var(--os-font-ui)",
-        fontSize: isMacOSTheme ? "var(--os-typography-button)" : undefined,
+        fontSize: "var(--os-typography-button)",
         ...(isAquaGlass
           ? {
               ["--os-color-menubar-text" as string]: glassMenubarText,
@@ -102,7 +89,7 @@ export function MacTopMenuBar({ children }: MacTopMenuBarProps) {
       <ScrollableMenuWrapper style={noDragRegionStyle}>
         <Menubar className="flex items-stretch border-none bg-transparent space-x-0 p-0 rounded-none h-full">
           <AppleMenu />
-          {isMacOSTheme && hasActiveApp && foregroundInstance && (
+          {hasActiveApp && foregroundInstance && (
             <AppMenu
               appId={foregroundInstance.appId}
               appName={
@@ -112,7 +99,7 @@ export function MacTopMenuBar({ children }: MacTopMenuBarProps) {
               instanceId={foregroundInstance.instanceId}
             />
           )}
-          {isMacOSTheme && !hasActiveApp && <FinderAppMenu />}
+          {!hasActiveApp && <FinderAppMenu />}
           {hasActiveApp ? children : <DefaultMenuItems />}
         </Menubar>
       </ScrollableMenuWrapper>
@@ -121,7 +108,6 @@ export function MacTopMenuBar({ children }: MacTopMenuBarProps) {
           className="flex-1"
           style={{
             ...dragRegionStyle,
-            background: debugMode ? "rgba(255, 0, 0, 0.3)" : undefined,
             minHeight: "100%",
           }}
           onDoubleClick={() => {
@@ -134,10 +120,9 @@ export function MacTopMenuBar({ children }: MacTopMenuBarProps) {
         style={noDragRegionStyle}
       >
         <OfflineIndicator />
-        <CloudSyncIndicator />
         <ExposeButton />
         <VolumeControl />
-        <Clock enableCalendarOpen />
+        <Clock />
         <SpotlightMenuBarButton />
       </div>
     </div>

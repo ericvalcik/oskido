@@ -1,9 +1,5 @@
-import type { AnyApp } from "@/apps/base/types";
-import type { AppId } from "@/config/appRegistry";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { FileIcon } from "@/apps/finder/components/FileIcon";
-import { getAppIconPath } from "@/config/appRegistry";
-import { getTranslatedAppName } from "@/utils/i18n";
 import type { FileSystemItem } from "@/stores/useFilesStore";
 import { cn } from "@/lib/utils";
 import { OS_SHELL_TEXT_SCALE_CLASS } from "@/lib/themeChrome";
@@ -15,15 +11,8 @@ import {
 import type { DesktopItemId } from "./desktopTypes";
 
 export interface DesktopIconGridProps {
-  isWindowsTheme: boolean;
-  isMacOSTheme: boolean;
-  isDesktopApp: boolean;
-  currentTheme: string;
   macintoshHdName: string;
-  trashName: string;
-  trashIcon: string;
   desktopShortcuts: FileSystemItem[];
-  displayedApps: AnyApp[];
   getDisplayName: (shortcut: FileSystemItem) => string;
   getShortcutIcon: (shortcut: FileSystemItem) => string;
   isItemSelected: (itemId: DesktopItemId) => boolean;
@@ -39,20 +28,11 @@ export interface DesktopIconGridProps {
     shortcut: FileSystemItem,
     e: ReactMouseEvent<HTMLDivElement>
   ) => void;
-  onAppDoubleClick: (app: AnyApp, e: ReactMouseEvent<HTMLDivElement>) => void;
-  onTrashDoubleClick: (e: ReactMouseEvent<HTMLDivElement>) => void;
 }
 
 export function DesktopIconGrid({
-  isWindowsTheme,
-  isMacOSTheme,
-  isDesktopApp,
-  currentTheme,
   macintoshHdName,
-  trashName,
-  trashIcon,
   desktopShortcuts,
-  displayedApps,
   getDisplayName,
   getShortcutIcon,
   isItemSelected,
@@ -62,54 +42,28 @@ export function DesktopIconGrid({
   onShortcutContextMenu,
   onShortcutPointerDown,
   onShortcutDoubleClick,
-  onAppDoubleClick,
-  onTrashDoubleClick,
 }: DesktopIconGridProps) {
   return (
     <div
       className={cn(
-        "flex flex-col relative z-[1]",
-        isMacOSTheme && OS_SHELL_TEXT_SCALE_CLASS,
-        isWindowsTheme
-          ? "items-start pt-2" // Reserve space via height, not padding, to avoid clipping
-          : "items-end pt-8" // Account for top menubar - keep right alignment for other themes
+        "flex flex-col items-end relative z-[1] pt-8", // Account for top menubar
+        OS_SHELL_TEXT_SCALE_CLASS
       )}
-      style={
-        isWindowsTheme
-          ? {
-              // Exclude menubar, safe area, and an extra visual buffer to prevent clipping
-              // Add extra top padding for desktop traffic lights on Windows themes
-              height:
-                "calc(100% - (30px + var(--sat-safe-area-bottom) + 48px))",
-              paddingTop: isDesktopApp ? 36 : undefined,
-              paddingLeft: "calc(0.25rem + env(safe-area-inset-left, 0px))",
-              paddingRight: "calc(0.5rem + env(safe-area-inset-right, 0px))",
-              paddingBottom: "env(safe-area-inset-bottom, 0px)",
-            }
-          : {
-              height: "calc(100% - 2rem)",
-              padding: "1rem",
-              paddingTop: "2rem",
-              paddingLeft: "calc(1rem + env(safe-area-inset-left, 0px))",
-              paddingRight: "calc(1rem + env(safe-area-inset-right, 0px))",
-              paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
-            }
-      }
+      style={{
+        height: "calc(100% - 2rem)",
+        padding: "1rem",
+        paddingTop: "2rem",
+        paddingLeft: "calc(1rem + env(safe-area-inset-left, 0px))",
+        paddingRight: "calc(1rem + env(safe-area-inset-right, 0px))",
+        paddingBottom: "calc(1rem + env(safe-area-inset-bottom, 0px))",
+      }}
     >
-      <div
-        className={
-          isWindowsTheme
-            ? "flex flex-col flex-wrap justify-start content-start h-full gap-x-3 gap-y-3"
-            : "flex flex-col flex-wrap-reverse justify-start content-start h-full gap-x-3 gap-y-3"
-        }
-      >
+      <div className="flex flex-col flex-wrap-reverse justify-start content-start h-full gap-x-3 gap-y-3">
         <div data-desktop-item-id={getDesktopAppItemId("macintosh-hd")}>
           <FileIcon
             name={macintoshHdName}
             isDirectory={true}
-            icon={
-              isWindowsTheme ? "/icons/default/pc.png" : "/icons/default/disk.png"
-            }
+            icon="/icons/default/disk.png"
             onClick={(e) =>
               onDesktopItemClick(getDesktopAppItemId("macintosh-hd"), e)
             }
@@ -178,54 +132,6 @@ export function DesktopIconGrid({
             />
           </div>
         ))}
-        {/* Display regular app icons (only if not using shortcuts) */}
-        {desktopShortcuts.length === 0 &&
-          displayedApps.map((app) => (
-            <div
-              key={app.id}
-              data-desktop-item-id={getDesktopAppItemId(app.id)}
-            >
-              <FileIcon
-                name={getTranslatedAppName(app.id as AppId)}
-                isDirectory={false}
-                icon={
-                  isWindowsTheme && app.id === "pc"
-                    ? `/icons/${currentTheme}/games.png`
-                    : getAppIconPath(app.id)
-                }
-                onClick={(e) =>
-                  onDesktopItemClick(getDesktopAppItemId(app.id), e)
-                }
-                onDoubleClick={(e) => onAppDoubleClick(app, e)}
-                onPointerDown={() => prefetchAppChunk(app.id)}
-                onContextMenu={(e: ReactMouseEvent<HTMLDivElement>) =>
-                  onIconContextMenu(app.id, e)
-                }
-                isSelected={isItemSelected(getDesktopAppItemId(app.id))}
-                size="large"
-              />
-            </div>
-          ))}
-        {/* Display Trash icon at the end for non-macOS X themes */}
-        {!isMacOSTheme && (
-          <div data-desktop-item-id={getDesktopAppItemId("trash")}>
-            <FileIcon
-              name={trashName}
-              isDirectory={true}
-              icon={trashIcon}
-              onClick={(e) =>
-                onDesktopItemClick(getDesktopAppItemId("trash"), e)
-              }
-              onDoubleClick={onTrashDoubleClick}
-              onPointerDown={() => prefetchAppChunk("finder")}
-              onContextMenu={(e: ReactMouseEvent<HTMLDivElement>) => {
-                onIconContextMenu("trash", e);
-              }}
-              isSelected={isItemSelected(getDesktopAppItemId("trash"))}
-              size="large"
-            />
-          </div>
-        )}
       </div>
     </div>
   );

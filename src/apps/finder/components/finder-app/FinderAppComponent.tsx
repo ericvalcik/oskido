@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { AppWindowShell } from "@/components/shared/AppWindowShell";
 import { FinderMenuBar } from "../FinderMenuBar";
 import { AppProps } from "@/apps/base/types";
@@ -8,7 +8,6 @@ import {
 } from "../../hooks/useFinderLogic";
 import { useRegisterUndoRedo } from "@/hooks/useUndoRedo";
 import { useMenuShortcuts } from "@/hooks/useMenuShortcuts";
-import { useAuth } from "@/hooks/useAuth";
 import { FinderHiddenFileInput } from "./FinderHiddenFileInput";
 import { FinderWindowBody } from "./FinderWindowBody";
 import { FinderAppDialogs } from "./FinderAppDialogs";
@@ -24,7 +23,7 @@ export function FinderAppComponent({
   onNavigateNext,
   onNavigatePrevious,
 }: AppProps<FinderInitialData>) {
-  const auth = useAuth();
+  const [isHelpDialogOpen, setIsHelpDialogOpen] = useState(false);
   const logic = useFinderLogic({
     isWindowOpen,
     isForeground,
@@ -34,10 +33,6 @@ export function FinderAppComponent({
 
   const {
     t,
-    isHelpDialogOpen,
-    setIsHelpDialogOpen,
-    isAboutDialogOpen,
-    setIsAboutDialogOpen,
     isEmptyTrashDialogOpen,
     setIsEmptyTrashDialogOpen,
     isRenameDialogOpen,
@@ -53,7 +48,6 @@ export function FinderAppComponent({
     contextMenuPos,
     setContextMenuPos,
     contextMenuFile,
-    pathInputRef,
     fileInputRef,
     currentPath,
     selectedFile,
@@ -103,9 +97,6 @@ export function FinderAppComponent({
     canCreateFolder,
     rootFolders,
     windowTitle,
-    isWindowsTheme,
-    isMacOSTheme,
-    currentTheme,
     showSidebar,
     setShowSidebar,
     sidebarItems,
@@ -114,18 +105,8 @@ export function FinderAppComponent({
     handleDragLeave,
     handleDragEnd,
     handleMouseLeave,
-    handleParentButtonDrop,
-    handleParentButtonDragOver,
-    handleParentButtonDragLeave,
-    handlePathInputChange,
-    handlePathInputKeyDown,
     translatedHelpItems,
     getFileType,
-    getDisplayPath,
-    isAirDropView,
-    navigateToAirDrop,
-    navigateAwayFromAirDrop,
-    handleAirDropSendFile,
   } = logic;
 
   useRegisterUndoRedo(instanceId!, {
@@ -151,7 +132,6 @@ export function FinderAppComponent({
     <FinderMenuBar
       onClose={onClose}
       onShowHelp={() => setIsHelpDialogOpen(true)}
-      onShowAbout={() => setIsAboutDialogOpen(true)}
       viewType={viewType}
       onViewTypeChange={setViewType}
       sortType={logic.sortType}
@@ -179,7 +159,6 @@ export function FinderAppComponent({
       instanceId={instanceId}
       showSidebar={showSidebar}
       onToggleSidebar={() => setShowSidebar((s) => !s)}
-      onNavigateToAirDrop={navigateToAirDrop}
     />
   );
 
@@ -208,13 +187,11 @@ export function FinderAppComponent({
   return (
     <AppWindowShell
       isWindowOpen={isWindowOpen}
-      isWindowsTheme={isWindowsTheme}
       isForeground={isForeground}
       menuBar={menuBar}
       leading={
         <FinderHiddenFileInput
           fileInputRef={fileInputRef}
-          currentPath={currentPath}
           onChange={handleFileInputChange}
         />
       }
@@ -223,7 +200,7 @@ export function FinderAppComponent({
         onClose,
         isForeground,
         appId: "finder",
-        material: isMacOSTheme ? "brushedmetal" : "default",
+        material: "brushedmetal",
         skipInitialSound,
         instanceId,
         onNavigateNext,
@@ -235,8 +212,6 @@ export function FinderAppComponent({
           translatedHelpItems={translatedHelpItems}
           isHelpDialogOpen={isHelpDialogOpen}
           setIsHelpDialogOpen={setIsHelpDialogOpen}
-          isAboutDialogOpen={isAboutDialogOpen}
-          setIsAboutDialogOpen={setIsAboutDialogOpen}
           isEmptyTrashDialogOpen={isEmptyTrashDialogOpen}
           setIsEmptyTrashDialogOpen={setIsEmptyTrashDialogOpen}
           confirmEmptyTrash={confirmEmptyTrash}
@@ -251,25 +226,6 @@ export function FinderAppComponent({
           newFolderName={newFolderName}
           setNewFolderName={setNewFolderName}
           handleNewFolderSubmit={handleNewFolderSubmit}
-          isUsernameDialogOpen={auth.isUsernameDialogOpen}
-          setIsUsernameDialogOpen={auth.setIsUsernameDialogOpen}
-          newUsername={auth.newUsername}
-          setNewUsername={auth.setNewUsername}
-          newPassword={auth.newPassword}
-          setNewPassword={auth.setNewPassword}
-          submitUsernameDialog={auth.submitUsernameDialog}
-          isSettingUsername={auth.isSettingUsername}
-          usernameError={auth.usernameError}
-          isVerifyDialogOpen={auth.isVerifyDialogOpen}
-          setVerifyDialogOpen={auth.setVerifyDialogOpen}
-          verifyPasswordInput={auth.verifyPasswordInput}
-          setVerifyPasswordInput={auth.setVerifyPasswordInput}
-          verifyUsernameInput={auth.verifyUsernameInput}
-          setVerifyUsernameInput={auth.setVerifyUsernameInput}
-          isVerifyingToken={auth.isVerifyingToken}
-          verifyError={auth.verifyError}
-          handleVerifyTokenSubmit={auth.handleVerifyTokenSubmit}
-          promptSetUsername={auth.promptSetUsername}
           contextMenuPos={contextMenuPos}
           setContextMenuPos={setContextMenuPos}
           contextMenuFile={contextMenuFile}
@@ -279,81 +235,43 @@ export function FinderAppComponent({
       }
     >
       <FinderWindowBody
-          containerRef={containerRef}
-          isMacOSTheme={isMacOSTheme}
-          isDraggingOver={isDraggingOver}
-          currentPath={currentPath}
-          handleDragOver={handleDragOver}
-          handleDragLeave={handleDragLeave}
-          handleDragEnd={handleDragEnd}
-          handleMouseLeave={handleMouseLeave}
-          handleFileDrop={handleFileDrop}
-          handleBlankContextMenu={handleBlankContextMenu}
-          blankLongPressHandlers={blankLongPressHandlers}
-          macToolbarProps={{
-            t,
-            isAirDropView,
-            currentPath,
-            searchQuery,
-            setSearchQuery,
-            viewType,
-            setViewType,
-            canNavigateBack,
-            canNavigateForward,
-            canCreateFolder,
-            navigateBack,
-            navigateForward,
-            navigateAwayFromAirDrop,
-            navigateUp,
-            handleNewFolder,
-            handleImportFile,
-            handleNewWindow,
-          }}
-          legacyToolbarProps={{
-            t,
-            isWindowsTheme,
-            currentTheme,
-            isAirDropView,
-            currentPath,
-            pathInputRef,
-            displayPath: getDisplayPath(currentPath),
-            canNavigateBack,
-            canNavigateForward,
-            navigateBack,
-            navigateForward,
-            navigateAwayFromAirDrop,
-            navigateUp,
-            handlePathInputChange,
-            handlePathInputKeyDown,
-            handleParentButtonDragOver,
-            handleParentButtonDragLeave,
-            handleParentButtonDrop,
-          }}
-          macContentProps={{
-            t,
-            showSidebar,
-            sidebarItems,
-            activeSidebarPath,
-            isAirDropView,
-            sortedFilesCount: sortedFiles.length,
-            storageSpaceAvailable: storageSpace.available,
-            fileListContentProps,
-            navigateToAirDrop,
-            navigateAwayFromAirDrop,
-            navigateToPath,
-            handleAirDropSendFile,
-            promptVerifyToken: auth.promptVerifyToken,
-          }}
-          legacyContentProps={{
-            t,
-            isAirDropView,
-            sortedFilesCount: sortedFiles.length,
-            storageSpaceAvailable: storageSpace.available,
-            fileListContentProps,
-            handleAirDropSendFile,
-            promptVerifyToken: auth.promptVerifyToken,
-          }}
-        />
+        containerRef={containerRef}
+        isDraggingOver={isDraggingOver}
+        handleDragOver={handleDragOver}
+        handleDragLeave={handleDragLeave}
+        handleDragEnd={handleDragEnd}
+        handleMouseLeave={handleMouseLeave}
+        handleFileDrop={handleFileDrop}
+        handleBlankContextMenu={handleBlankContextMenu}
+        blankLongPressHandlers={blankLongPressHandlers}
+        macToolbarProps={{
+          t,
+          currentPath,
+          searchQuery,
+          setSearchQuery,
+          viewType,
+          setViewType,
+          canNavigateBack,
+          canNavigateForward,
+          canCreateFolder,
+          navigateBack,
+          navigateForward,
+          navigateUp,
+          handleNewFolder,
+          handleImportFile,
+          handleNewWindow,
+        }}
+        macContentProps={{
+          t,
+          showSidebar,
+          sidebarItems,
+          activeSidebarPath,
+          sortedFilesCount: sortedFiles.length,
+          storageSpaceAvailable: storageSpace.available,
+          fileListContentProps,
+          navigateToPath,
+        }}
+      />
     </AppWindowShell>
   );
 }

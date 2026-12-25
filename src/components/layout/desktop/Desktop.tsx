@@ -3,7 +3,6 @@ import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog";
 import type { DesktopProps } from "./desktopTypes";
 import { useDesktop } from "./useDesktop";
 import { DesktopIconGrid } from "./DesktopIconGrid";
-import { DesktopDragRegion } from "./DesktopDragRegion";
 import { DesktopDynamicWallpaper } from "./DesktopDynamicWallpaper";
 import { DesktopStaticWallpaper } from "./DesktopStaticWallpaper";
 
@@ -20,39 +19,14 @@ export function Desktop(props: DesktopProps) {
       onDragOver={d.handleDragOver}
       onDragLeave={d.handleDragLeave}
       onDrop={d.handleDrop}
-      style={d.finalStyles}
+      style={props.desktopStyles}
       {...d.longPressHandlers}
     >
       <DesktopStaticWallpaper />
-      <video
-        ref={d.videoRef}
-        className="absolute inset-0 w-full h-full object-cover z-[-10]"
-        src={d.wallpaperSource}
-        autoPlay
-        loop
-        muted
-        playsInline
-        preload="auto"
-        data-webkit-playsinline="true"
-        style={{
-          display: d.isVideoWallpaper ? "block" : "none",
-        }}
-      />
       <DesktopDynamicWallpaper />
-      <DesktopDragRegion
-        isDesktopApp={d.isDesktopApp}
-        isWindowsTheme={d.isWindowsTheme}
-      />
       <DesktopIconGrid
-        isWindowsTheme={d.isWindowsTheme}
-        isMacOSTheme={d.isMacOSTheme}
-        isDesktopApp={d.isDesktopApp}
-        currentTheme={d.currentTheme}
         macintoshHdName={d.macintoshHdName}
-        trashName={d.trashName}
-        trashIcon={d.trashIcon}
         desktopShortcuts={d.desktopShortcuts}
-        displayedApps={d.displayedApps}
         getDisplayName={d.getDisplayName}
         getShortcutIcon={d.getShortcutIcon}
         isItemSelected={d.isItemSelected}
@@ -62,8 +36,6 @@ export function Desktop(props: DesktopProps) {
         onShortcutContextMenu={d.handleShortcutContextMenu}
         onShortcutPointerDown={d.handlePrefetchShortcut}
         onShortcutDoubleClick={d.handleShortcutDoubleClick}
-        onAppDoubleClick={d.handleAppDoubleClick}
-        onTrashDoubleClick={d.handleTrashDoubleClick}
       />
       {d.isMarqueeSelecting ? (
         // Geometry is painted directly onto this element per pointer move

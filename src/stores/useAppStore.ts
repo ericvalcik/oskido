@@ -1,16 +1,11 @@
+import { debug } from "@/utils/debug";
 import { create } from "zustand";
 import { useStoreShallow } from "./helpers";
 import { persist } from "zustand/middleware";
 import { AppId, getWindowConfig, getMobileWindowSize } from "@/config/appRegistry";
 import { prefetchAppChunk } from "@/config/lazyAppComponent";
-import { resolveAppId } from "@/config/appRegistryData";
-import { useAppletStore } from "@/stores/useAppletStore";
+import { MULTI_WINDOW_APP_IDS, resolveAppId } from "@/config/appRegistryData";
 import { AppState } from "@/apps/base/types";
-import { AIModel } from "@/types/aiModels";
-import { APP_ANALYTICS, track } from "@/utils/analytics";
-import { requestCloudSyncCheck } from "@/utils/cloudSyncEvents";
-import { shouldRequestCloudSyncOnAppLaunch } from "@/utils/cloudSyncLaunch";
-export type { AIModel } from "@/types/aiModels";
 
 // ---------------- Types ---------------------------------------------------------
 // Position rect for launch origin animation
@@ -26,13 +21,13 @@ export interface AppInstance extends AppState {
   appId: AppId;
   title?: string;
   displayTitle?: string; // Dynamic title for dock menu (updated by WindowFrame)
-  createdAt: number; // stable ordering for taskbar (creation time)
+  createdAt: number; // stable ordering (creation time)
   isLoading?: boolean;
   isMinimized?: boolean;
   launchOrigin?: LaunchOriginRect; // Position of the icon that launched this instance
 }
 
-export interface RecentApp {
+interface RecentApp {
   appId: AppId;
   timestamp: number;
 }
@@ -86,23 +81,15 @@ interface AppStoreState {
   ) => string;
 
   // Misc state & helpers
-  clearInstanceInitialData: (instanceId: string) => void;
   updateInstanceInitialData: (instanceId: string, initialData: unknown) => void;
-  aiModel: AIModel;
-  setAiModel: (m: AIModel) => void;
   isFirstBoot: boolean;
   setHasBooted: () => void;
-  macAppToastShown: boolean;
-  setMacAppToastShown: () => void;
-  lastSeenDesktopVersion: string | null;
-  setLastSeenDesktopVersion: (version: string) => void;
-  _debugCheckInstanceIntegrity: () => void;
 
   // Expose/Mission Control mode
   exposeMode: boolean;
   setExposeMode: (v: boolean) => void;
   
-  // ryOS version (fetched from version.json)
+  // App version (fetched from version.json)
   ryOSVersion: string | null;
   ryOSBuildNumber: string | null;
   ryOSBuildTime: string | null;
@@ -113,7 +100,6 @@ interface AppStoreState {
   recentDocuments: RecentDocument[];
   addRecentApp: (appId: AppId) => void;
   addRecentDocument: (path: string, name: string, appId: AppId, icon?: string) => void;
-  clearRecentItems: () => void;
 }
 
 const CURRENT_APP_STORE_VERSION = 6; // store foreground as foregroundInstanceId, not per-instance flags
@@ -156,28 +142,29 @@ export const selectIsInstanceForeground = (
   instanceId: string
 ) => state.foregroundInstanceId === instanceId;
 
-function remapLegacyAppIdsInAppStore(prev: {
+/** Map renamed app ids and drop saved entries for apps that no longer exist. */
+export function sanitizeAppIdsInAppStore(prev: {
   instances?: Record<string, AppInstance>;
   recentApps?: RecentApp[];
   recentDocuments?: RecentDocument[];
 }) {
+  const resolveEntries = <T extends { appId: AppId }>(entries: T[]): T[] =>
+    entries.flatMap((entry) => {
+      const appId = resolveAppId(entry.appId);
+      return appId ? [{ ...entry, appId }] : [];
+    });
+
   if (prev.instances) {
-    for (const inst of Object.values(prev.instances)) {
-      const resolved = resolveAppId(inst.appId);
-      if (resolved) inst.appId = resolved;
-    }
+    prev.instances = Object.fromEntries(
+      Object.entries(prev.instances).flatMap(([id, inst]) => {
+        const appId = resolveAppId(inst.appId);
+        return appId ? [[id, { ...inst, appId }]] : [];
+      })
+    );
   }
-  if (prev.recentApps) {
-    prev.recentApps = prev.recentApps.map((entry) => {
-      const resolved = resolveAppId(entry.appId);
-      return resolved ? { ...entry, appId: resolved } : entry;
-    });
-  }
+  if (prev.recentApps) prev.recentApps = resolveEntries(prev.recentApps);
   if (prev.recentDocuments) {
-    prev.recentDocuments = prev.recentDocuments.map((entry) => {
-      const resolved = resolveAppId(entry.appId);
-      return resolved ? { ...entry, appId: resolved } : entry;
-    });
+    prev.recentDocuments = resolveEntries(prev.recentDocuments);
   }
 }
 
@@ -188,37 +175,15 @@ const createUseAppStore = () =>
       (set, get) => ({
       version: CURRENT_APP_STORE_VERSION,
 
-      // AI model (kept here as it's core app functionality)
-      aiModel: null,
-      setAiModel: (m) => {
-        const previousModel = get().aiModel;
-        set({ aiModel: m });
-        if (previousModel !== m) {
-          track(APP_ANALYTICS.AI_MODEL_CHANGE, {
-            model: m || "auto",
-            previousModel: previousModel || "auto",
-          });
-        }
-      },
-
       // Boot state
       isFirstBoot: true,
       setHasBooted: () => set({ isFirstBoot: false }),
-      macAppToastShown: false,
-      setMacAppToastShown: () => set({ macAppToastShown: true }),
-      lastSeenDesktopVersion: null,
-      setLastSeenDesktopVersion: (version) => set({ lastSeenDesktopVersion: version }),
 
       // Expose/Mission Control mode
       exposeMode: false,
-      setExposeMode: (v) => {
-        if (get().exposeMode !== v) {
-          track(APP_ANALYTICS.APP_EXPOSE, { isOpen: v });
-        }
-        set({ exposeMode: v });
-      },
+      setExposeMode: (v) => set({ exposeMode: v }),
 
-      // ryOS version (fetched from version.json)
+      // App version (fetched from version.json)
       ryOSVersion: null,
       ryOSBuildNumber: null,
       ryOSBuildTime: null,
@@ -249,21 +214,6 @@ const createUseAppStore = () =>
           const newRecent: RecentDocument = { path, name, appId, icon, timestamp: Date.now() };
           // Keep only last 20 items
           return { recentDocuments: [newRecent, ...filtered].slice(0, 20) };
-        }),
-      clearRecentItems: () => set({ recentApps: [], recentDocuments: [] }),
-
-      clearInstanceInitialData: (instanceId: string) =>
-        set((state) => {
-          if (!state.instances[instanceId]?.initialData) return state;
-          return {
-            instances: {
-              ...state.instances,
-              [instanceId]: {
-                ...state.instances[instanceId],
-                initialData: undefined,
-              },
-            },
-          };
         }),
 
       updateInstanceInitialData: (instanceId: string, initialData: unknown) =>
@@ -304,24 +254,9 @@ const createUseAppStore = () =>
               : 40 + openInstances * 20,
           };
           const cfg = getWindowConfig(appId);
-          let size = isMobile
+          const size = isMobile
             ? getMobileWindowSize(appId)
             : cfg.defaultSize;
-
-          // If creating an Applet Viewer window and we have a path, prefer saved size
-          if (appId === "applet-viewer") {
-            try {
-              const path = (initialData as { path?: string } | undefined)?.path;
-              if (path) {
-                const saved = useAppletStore
-                  .getState()
-                  .getAppletWindowSize(path);
-                if (saved) size = saved;
-              }
-            } catch {
-              // ignore and fall back to default size
-            }
-          }
 
           // All app components are chunk-loaded so the shell can paint first.
           const isLazy = true;
@@ -370,7 +305,6 @@ const createUseAppStore = () =>
             dataWithPath?.path === "/Documents" ||
             dataWithPath?.path === "/Downloads" ||
             dataWithPath?.path === "/Desktop" ||
-            dataWithPath?.path === "/Applets" ||
             dataWithPath?.path === "/Trash";
           
           if (dataWithPath?.path && !isFolder) {
@@ -387,11 +321,6 @@ const createUseAppStore = () =>
               },
             })
           );
-          track(APP_ANALYTICS.APP_LAUNCH, {
-            appId,
-            openWindowCount: get().instanceOrder.length,
-            hasInitialData: initialData !== undefined,
-          });
         }
         return createdId;
       },
@@ -457,10 +386,6 @@ const createUseAppStore = () =>
               detail: { instanceId, isOpen: false, isForeground: false },
             })
           );
-          track(APP_ANALYTICS.APP_CLOSE, {
-            appId: inst.appId,
-            openWindowCount: Object.keys(instances).length,
-          });
           return {
             instances,
             instanceOrder: order,
@@ -493,12 +418,6 @@ const createUseAppStore = () =>
               },
             })
           );
-          if (foreground && state.instances[foreground]) {
-            track(APP_ANALYTICS.APP_FOCUS, {
-              appId: state.instances[foreground].appId,
-              openWindowCount: Object.keys(state.instances).length,
-            });
-          }
           return {
             instanceOrder: order,
             foregroundInstanceId: foreground,
@@ -578,10 +497,6 @@ const createUseAppStore = () =>
               detail: { instanceId, isOpen: true, isForeground: false, isMinimized: true },
             })
           );
-          track(APP_ANALYTICS.APP_MINIMIZE, {
-            appId: inst.appId,
-            openWindowCount: Object.keys(instances).length,
-          });
 
           return {
             instances,
@@ -610,10 +525,6 @@ const createUseAppStore = () =>
               detail: { instanceId, isOpen: true, isForeground: true, isMinimized: false },
             })
           );
-          track(APP_ANALYTICS.APP_RESTORE, {
-            appId: inst.appId,
-            openWindowCount: Object.keys(instances).length,
-          });
 
           return {
             instances,
@@ -640,18 +551,16 @@ const createUseAppStore = () =>
         prefetchAppChunk(appId);
 
         const state = get();
-        if (shouldRequestCloudSyncOnAppLaunch(appId)) {
-          requestCloudSyncCheck();
-        }
-        
-        // Check if all instances of this app are minimized
-        // If so, restore them instead of creating a new instance
+        const supportsMultiWindow =
+          multiWindow || MULTI_WINDOW_APP_IDS.includes(appId);
+
+        // When every window of the app is minimized, bring those back instead,
+        // unless a new window was asked to show something in particular
         const appInstances = Object.values(state.instances).filter(
           (inst) => inst.appId === appId && inst.isOpen
         );
         
-        if (appInstances.length > 0) {
-          // Check if all instances are minimized
+        if (appInstances.length > 0 && !(supportsMultiWindow && initialData)) {
           const allMinimized = appInstances.every((inst) => inst.isMinimized);
           
           if (allMinimized) {
@@ -679,20 +588,11 @@ const createUseAppStore = () =>
                   },
                 }));
               }
-              track(APP_ANALYTICS.APP_REOPEN, {
-                appId,
-                restoredFromMinimized: true,
-              });
               return lastRestoredId;
             }
           }
         }
         
-        const supportsMultiWindow =
-          multiWindow ||
-          appId === "textedit" ||
-          appId === "finder" ||
-          appId === "applet-viewer";
         if (!supportsMultiWindow) {
           const existing = Object.values(state.instances).find(
             (i) => i.appId === appId && i.isOpen
@@ -710,33 +610,10 @@ const createUseAppStore = () =>
                 },
               }));
             }
-            track(APP_ANALYTICS.APP_REOPEN, {
-              appId,
-              reusedExistingWindow: true,
-              hasInitialData: initialData !== undefined,
-            });
             return existing.instanceId;
           }
         }
         return state.createAppInstance(appId, initialData, title, launchOrigin);
-      },
-
-      _debugCheckInstanceIntegrity: () => {
-        set((state) => {
-          const openIds = Object.values(state.instances).reduce<string[]>((acc, instance) => {
-            if (instance.isOpen) {
-              acc.push(instance.instanceId);
-            }
-            return acc;
-          }, []);
-          const filtered = state.instanceOrder.filter((id) =>
-            openIds.includes(id)
-          );
-          const missing = openIds.filter((id) => !filtered.includes(id));
-          if (!missing.length && filtered.length === state.instanceOrder.length)
-            return state;
-          return { instanceOrder: [...filtered, ...missing] };
-        });
       },
       }),
       {
@@ -745,13 +622,8 @@ const createUseAppStore = () =>
         partialize: (state): Partial<AppStoreState> => ({
         version: state.version,
         
-        // AI model
-        aiModel: state.aiModel,
-        
         // Boot/version state
         isFirstBoot: state.isFirstBoot,
-        macAppToastShown: state.macAppToastShown,
-        lastSeenDesktopVersion: state.lastSeenDesktopVersion,
         ryOSVersion: state.ryOSVersion,
         ryOSBuildNumber: state.ryOSBuildNumber,
         ryOSBuildTime: state.ryOSBuildTime,
@@ -774,18 +646,6 @@ const createUseAppStore = () =>
                 ...instWithoutRuntimeState
               } = inst;
               
-              // For applet-viewer, exclude content from initialData to prevent localStorage storage
-              if (inst.appId === "applet-viewer" && inst.initialData) {
-                const appletData = inst.initialData as { path?: string; content?: string; shareCode?: string; icon?: string; name?: string };
-                acc.push([id, {
-                  ...instWithoutRuntimeState,
-                  initialData: {
-                    ...appletData,
-                    content: "", // Exclude content - it should be loaded from IndexedDB
-                  },
-                } as AppInstance]);
-                return acc;
-              }
               acc.push([id, instWithoutRuntimeState as AppInstance]);
               return acc;
             }, [])
@@ -804,7 +664,7 @@ const createUseAppStore = () =>
           apps?: Record<string, AppState>;
           windowOrder?: string[];
         };
-        console.log(
+        debug(
           "[AppStore] Migrating from",
           version,
           "to",
@@ -878,7 +738,7 @@ const createUseAppStore = () =>
         }
 
         if (version < 5) {
-          remapLegacyAppIdsInAppStore(prev);
+          sanitizeAppIdsInAppStore(prev);
         }
 
         if (version < 6) {
@@ -898,7 +758,7 @@ const createUseAppStore = () =>
         },
         onRehydrateStorage: () => (state) => {
         if (!state) return;
-        remapLegacyAppIdsInAppStore(state);
+        sanitizeAppIdsInAppStore(state);
         // Clean instanceOrder after rehydrate
         if (
           (state as unknown as { instanceOrder?: string[] }).instanceOrder &&

@@ -13,7 +13,7 @@ export function SpotlightSearch() {
     reset,
     panelPositionClass,
     panelTopStyle,
-    needsCenter,
+    isMobile,
     handleKeyDown,
   } = ctrl;
 
@@ -38,19 +38,19 @@ export function SpotlightSearch() {
                 opacity: 0,
                 scale: 0.96,
                 y: -8,
-                x: needsCenter ? "-50%" : 0,
+                x: isMobile ? "-50%" : 0,
               }}
               animate={{
                 opacity: 1,
                 scale: 1,
                 y: 0,
-                x: needsCenter ? "-50%" : 0,
+                x: isMobile ? "-50%" : 0,
               }}
               exit={{
                 opacity: 0,
                 scale: 0.96,
                 y: -8,
-                x: needsCenter ? "-50%" : 0,
+                x: isMobile ? "-50%" : 0,
               }}
               transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
               onKeyDown={handleKeyDown}

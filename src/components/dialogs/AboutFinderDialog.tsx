@@ -1,26 +1,12 @@
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader } from "@/components/ui/dialog";
 import { useTranslation } from "react-i18next";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { getNonFinderApps } from "@/config/appRegistry";
 import { useAppStore } from "@/stores/useAppStore";
-import { useIsRyoAdmin } from "@/hooks/useIsRyoAdmin";
 import { cn } from "@/lib/utils";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import { ThemedIcon } from "@/components/shared/ThemedIcon";
 import { getTranslatedAppName } from "@/utils/i18n";
 import type { AppId } from "@/config/appRegistry";
-import { abortableFetch } from "@/utils/abortableFetch";
-import {
-  getDesktopDownloadUrl,
-  getSupportedDesktopDownloadTarget,
-} from "@/utils/desktopDownload";
-import { getDocsBaseUrl } from "@/utils/runtimeConfig";
 
 interface AboutFinderDialogProps {
   isOpen: boolean;
@@ -39,75 +25,15 @@ export function AboutFinderDialog({
 }: AboutFinderDialogProps) {
   const { t } = useTranslation();
   const instances = useAppStore((state) => state.instances);
-  const launchApp = useAppStore((state) => state.launchApp);
-  const { isWindowsTheme, currentTheme } = useThemeFlags();
   const version = useAppStore((state) => state.ryOSVersion);
   const buildNumber = useAppStore((state) => state.ryOSBuildNumber);
   const buildTime = useAppStore((state) => state.ryOSBuildTime);
   const [versionDisplayMode, setVersionDisplayMode] = useState(0); // 0: version, 1: commit, 2: date
-  const [desktopVersion, setDesktopVersion] = useState<string | null>(null);
-  // Only offer the Mac desktop download on actual Mac browsers. This relies on
-  // the shared detector so mobile devices (iPad/iPhone) are excluded too.
-  const isMac = useMemo(
-    () => getSupportedDesktopDownloadTarget()?.platform === "mac",
-    []
-  );
-  const desktopDownloadUrl = useMemo(
-    () =>
-      desktopVersion && isMac
-        ? getDesktopDownloadUrl(desktopVersion, {
-            platform: "mac",
-            arch: "aarch64",
-          })
-        : null,
-    [desktopVersion, isMac]
-  );
-
-  // Fetch desktop version for download link
-  useEffect(() => {
-    if (!isMac) return;
-
-    const abortController = new AbortController();
-    let isActive = true;
-
-    const loadDesktopVersion = async () => {
-      try {
-        const response = await abortableFetch("/version.json", {
-          cache: "no-store",
-          timeout: 15000,
-          throwOnHttpError: false,
-          retry: { maxAttempts: 1, initialDelayMs: 250 },
-          signal: abortController.signal,
-        });
-        const data = await response.json();
-
-        if (!isActive || abortController.signal.aborted) return;
-        setDesktopVersion(
-          typeof data?.desktopVersion === "string" ? data.desktopVersion : null
-        );
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          return;
-        }
-        if (!isActive || abortController.signal.aborted) return;
-        setDesktopVersion(null);
-      }
-    };
-
-    void loadDesktopVersion();
-
-    return () => {
-      isActive = false;
-      abortController.abort();
-    };
-  }, [isMac]);
-
-  const isAdmin = useIsRyoAdmin();
 
   const memoryUsage = useMemo(() => {
     const totalMemory = 32; // 32MB total memory
     const systemUsage = 8.5; // System takes about 8.5MB
-    const apps = getNonFinderApps(isAdmin);
+    const apps = getNonFinderApps();
 
     // Derive open app IDs from instances
     const openAppIds = new Set<AppId>();
@@ -138,28 +64,16 @@ export function AboutFinderDialog({
     ];
 
     return appUsages;
-  }, [instances, isAdmin, t]);
+  }, [instances, t]);
 
   const totalUsedMemory = useMemo(() => {
     return memoryUsage.reduce((acc, app) => acc + app.memoryMB, 0);
   }, [memoryUsage]);
 
-  const aboutFinderSmallClass = cn(
-    "about-finder-small",
-    isWindowsTheme
-      ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[10px]"
-      : currentTheme === "macosx"
-      ? "font-os-ui text-[13px]"
-      : "text-[10px]"
-  );
+  const aboutFinderSmallClass = "about-finder-small font-os-ui text-[13px]";
 
   const dialogContent = (
-    <div
-      className={cn(
-        "about-finder-dialog",
-        isWindowsTheme ? "p-2 px-4" : "p-4"
-      )}
-    >
+    <div className="about-finder-dialog p-4">
       <div className="flex">
         {/* Right side with system info */}
         <div className="space-y-3 flex-1 ">
@@ -170,39 +84,12 @@ export function AboutFinderDialog({
                 alt="Happy Mac"
                 className="size-10 mb-1 mr-0"
               />
-              <div
-                className={cn(
-                  isWindowsTheme
-                    ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[16px]"
-                    : currentTheme === "macosx"
-                    ? "font-apple-garamond text-2xl"
-                    : "font-os-ui text-xl"
-                )}
-              >
-                ryOS
-                {currentTheme === "system7"
-                  ? " 7"
-                  : currentTheme === "macosx"
-                  ? " X"
-                  : currentTheme === "win98"
-                  ? " 98"
-                  : currentTheme === "xp"
-                  ? " XP"
-                  : ""}
-              </div>
+              <div className="font-apple-garamond text-2xl">oskido</div>
               <div
                 className={cn(
                   aboutFinderSmallClass,
                   "cursor-pointer select-none transition-opacity hover:opacity-70 text-neutral-500"
                 )}
-                style={
-                  isWindowsTheme
-                    ? {
-                        fontFamily:
-                          '"Pixelated MS Sans Serif", "ArkPixel", Arial',
-                      }
-                    : undefined
-                }
                 onClick={() => setVersionDisplayMode((prev) => (prev + 1) % 3)}
                 title={t("common.aboutThisMac.clickToToggle")}
               >
@@ -223,84 +110,9 @@ export function AboutFinderDialog({
                   {t("common.aboutThisMac.largestUnusedBlock")}: {(32 - totalUsedMemory).toFixed(1)}{t("common.aboutThisMac.mb")}
                 </div>
               </div>
-              <div
-                className={cn(
-                  "text-neutral-500",
-                  isWindowsTheme
-                    ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[10px]"
-                    : currentTheme === "macosx"
-                    ? "font-os-ui text-[11px]"
-                    : "font-os-ui text-[10px]"
-                )}
-                style={
-                  isWindowsTheme
-                    ? {
-                        fontFamily:
-                          '"Pixelated MS Sans Serif", "ArkPixel", Arial',
-                      }
-                    : undefined
-                }
-              >
+              <div className="text-neutral-500 font-os-ui text-[11px]">
+                <p>{t("common.aboutThisMac.basedOn")}</p>
                 <p>© Ryo Lu. 1992-{new Date().getFullYear()}</p>
-                <p>
-                  {isMac && desktopDownloadUrl && (
-                    <>
-                      <a
-                        href={desktopDownloadUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-os-link hover:underline"
-                      >
-                        {t("apps.control-panels.downloadMacApp")}
-                      </a>
-                      {" · "}
-                    </>
-                  )}
-                  <a
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      launchApp("internet-explorer", {
-                        url: "os.ryo.lu/docs/changelog",
-                        year: "current",
-                      });
-                      onOpenChange(false);
-                    }}
-                    className="text-os-link hover:underline"
-                  >
-                    {t("common.aboutThisMac.viewChangelog")}
-                  </a>
-                  {" · "}
-                  <a
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      launchApp("internet-explorer", {
-                        url: `${getDocsBaseUrl()}/privacy`,
-                        year: "current",
-                      });
-                      onOpenChange(false);
-                    }}
-                    className="text-os-link hover:underline"
-                  >
-                    {t("common.aboutThisMac.privacyPolicy")}
-                  </a>
-                  {" · "}
-                  <a
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      launchApp("internet-explorer", {
-                        url: `${getDocsBaseUrl()}/terms`,
-                        year: "current",
-                      });
-                      onOpenChange(false);
-                    }}
-                    className="text-os-link hover:underline"
-                  >
-                    {t("common.aboutThisMac.termsOfService")}
-                  </a>
-                </p>
               </div>
             </div>
           </div>
@@ -318,19 +130,9 @@ export function AboutFinderDialog({
                   <div className="w-1/2 truncate">{app.name}</div>
                   <div className="w-1/3">{app.memoryMB.toFixed(1)} {t("common.aboutThisMac.mb")}</div>
                 </div>
-                <div
-                  className={cn(
-                    "h-2 w-full",
-                    currentTheme === "macosx" ? "aqua-progress" : "bg-neutral-200"
-                  )}
-                >
+                <div className="h-2 w-full aqua-progress">
                   <div
-                    className={cn(
-                      "h-full transition-all duration-200",
-                      currentTheme === "macosx"
-                        ? "aqua-progress-fill"
-                        : "bg-blue-500"
-                    )}
+                    className="h-full transition-all duration-200 aqua-progress-fill"
                     style={{ width: `${app.percentage}%` }}
                   />
                 </div>
@@ -344,33 +146,9 @@ export function AboutFinderDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent
-        className={cn("max-w-[400px]", isWindowsTheme && "p-0 overflow-hidden")}
-        style={isWindowsTheme ? { fontSize: "11px" } : undefined}
-      >
-        {isWindowsTheme ? (
-          <>
-            <DialogHeader>{t("common.aboutThisMac.title")}</DialogHeader>
-            <div className="window-body">{dialogContent}</div>
-          </>
-        ) : currentTheme === "macosx" ? (
-          <>
-            <DialogHeader>{t("common.aboutThisMac.title")}</DialogHeader>
-            {dialogContent}
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle className="font-normal text-[16px]">
-                {t("common.aboutThisMac.title")}
-              </DialogTitle>
-              <DialogDescription className="sr-only">
-                {t("common.aboutThisMac.description")}
-              </DialogDescription>
-            </DialogHeader>
-            {dialogContent}
-          </>
-        )}
+      <DialogContent aria-describedby={undefined} className="max-w-[400px]">
+        <DialogHeader>{t("common.aboutThisMac.title")}</DialogHeader>
+        {dialogContent}
       </DialogContent>
     </Dialog>
   );

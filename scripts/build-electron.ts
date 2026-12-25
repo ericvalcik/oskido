@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Bundle Electron sources and run electron-builder.
+ * Build the renderer into dist/, bundle Electron sources and run
+ * electron-builder. Never publishes: artifacts stay in release/.
  *
  * Loads Apple signing/notarization credentials from .env.local via
  * scripts/electron-apple-env.ts (mac builds).
@@ -30,8 +31,12 @@ if (args.includes("--mac")) {
   builderArgs.push("--linux");
 }
 
-const shouldPublish = process.env.ELECTRON_PUBLISH === "always";
-builderArgs.push("--publish", shouldPublish ? "always" : "never");
+builderArgs.push("--publish", "never");
+
+execSync("bun run build", {
+  stdio: "inherit",
+  cwd: root,
+});
 
 const buildEnv = buildElectronAppleEnv(root);
 

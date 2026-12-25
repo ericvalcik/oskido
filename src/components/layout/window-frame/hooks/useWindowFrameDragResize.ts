@@ -7,8 +7,6 @@ type DragResizeParams = {
   appId: AppId;
   instanceId?: string;
   isForeground: boolean;
-  isMacOSTheme: boolean;
-  isWindowsTheme: boolean;
   bringInstanceToForeground: (instanceId: string) => void;
 };
 
@@ -16,8 +14,6 @@ export function useWindowFrameDragResize({
   appId,
   instanceId,
   isForeground,
-  isMacOSTheme,
-  isWindowsTheme,
   bringInstanceToForeground,
 }: DragResizeParams) {
   const {
@@ -39,11 +35,7 @@ export function useWindowFrameDragResize({
 
   const shouldAnimateWindowTransition = !isDragging && !resizeType;
 
-  const resizerZIndexClass = isMacOSTheme
-    ? "z-[60]"
-    : isWindowsTheme
-      ? "z-40"
-      : "z-50";
+  const resizerZIndexClass = "z-[60]";
 
   const bringToForegroundIfNeeded = useCallback(() => {
     if (!isForeground && instanceId) {

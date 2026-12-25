@@ -1,19 +1,16 @@
 export const CUSTOM_WALLPAPER_TARGET_HEIGHT = 1400;
-export const CUSTOM_WALLPAPER_TARGET_WIDTH = Math.round(
-  (CUSTOM_WALLPAPER_TARGET_HEIGHT * 16) / 9
-);
 export const CUSTOM_WALLPAPER_RESIZE_HEIGHT_THRESHOLD = 1400;
 export const CUSTOM_WALLPAPER_MIME_TYPE = "image/jpeg";
 export const CUSTOM_WALLPAPER_JPEG_QUALITY = 0.9;
 
-export interface DecodedWallpaperImage {
+interface DecodedWallpaperImage {
   source: unknown;
   width: number;
   height: number;
   cleanup?: () => void;
 }
 
-export interface WallpaperCanvasContext {
+interface WallpaperCanvasContext {
   fillStyle: string;
   fillRect: (x: number, y: number, width: number, height: number) => void;
   drawImage: (
@@ -25,7 +22,7 @@ export interface WallpaperCanvasContext {
   ) => void;
 }
 
-export interface WallpaperCanvas {
+interface WallpaperCanvas {
   toBlob: (
     callback: (blob: Blob | null) => void,
     type?: string,
@@ -33,7 +30,7 @@ export interface WallpaperCanvas {
   ) => void;
 }
 
-export interface WallpaperCanvasHandle {
+interface WallpaperCanvasHandle {
   canvas: WallpaperCanvas;
   context: WallpaperCanvasContext;
 }
@@ -44,7 +41,7 @@ interface WallpaperProcessingDeps {
   createFile?: (blob: Blob, name: string, options: FilePropertyBag) => File;
 }
 
-export interface WallpaperOutputSize {
+interface WallpaperOutputSize {
   width: number;
   height: number;
   shouldResize: boolean;

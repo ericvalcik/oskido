@@ -24,16 +24,8 @@ export function prefetchDesktopShortcutIntent(
     else prefetchAppChunk("finder");
     return;
   }
-  if (target.startsWith("/Documents/")) {
-    prefetchAppChunk("textedit");
-    return;
-  }
   if (target.startsWith("/Images/")) {
-    prefetchAppChunk("paint");
-    return;
-  }
-  if (target.startsWith("/Applets/")) {
-    prefetchAppChunk("applet-viewer");
+    prefetchAppChunk("image-viewer");
   }
 }
 

@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { getFinderDisplayName } from "@/utils/finderDisplay";
 import type { LaunchOriginRect } from "@/stores/useAppStore";
 import { isTouchDevice } from "@/utils/device";
@@ -15,8 +14,6 @@ import {
 import type { ViewType } from "../FinderMenuBar";
 import {
   getIconPath,
-  isImageFile,
-  shouldShowThumbnail,
 } from "./fileListUtils";
 import type { FileItem, FileListProps } from "./types";
 
@@ -47,33 +44,30 @@ export function useFileList({
     start: SelectionPoint;
     end: SelectionPoint;
   } | null>(null);
-  const {
-    isWindowsTheme,
-    isMacOSTheme,
-  } = useThemeFlags();
 
   const clickTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastClickedPathRef = useRef<string | null>(null);
+  // Path that the current press selected on mousedown. The click that ends the
+  // same press must not count as a second click on a selected file.
+  const selectedByPressRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (clickTimeoutRef.current) {
-        clearTimeout(clickTimeoutRef.current);
-      }
-    };
+  const cancelPendingRename = useCallback(() => {
+    if (clickTimeoutRef.current) {
+      clearTimeout(clickTimeoutRef.current);
+      clickTimeoutRef.current = null;
+    }
   }, []);
+
+  useEffect(() => cancelPendingRename, [cancelPendingRename]);
 
   const handleFileOpen = useCallback(
     (file: FileItem, launchOrigin?: LaunchOriginRect) => {
-      if (clickTimeoutRef.current) {
-        clearTimeout(clickTimeoutRef.current);
-        clickTimeoutRef.current = null;
-      }
+      cancelPendingRename();
 
       onFileOpen(file, launchOrigin);
       onFileSelect(undefined, { selectedPaths: [], anchorPath: null });
     },
-    [onFileOpen, onFileSelect]
+    [cancelPendingRename, onFileOpen, onFileSelect]
   );
 
   const orderedPaths = useMemo(() => files.map((file) => file.path), [files]);
@@ -136,13 +130,14 @@ export function useFileList({
       const target = event.target as HTMLElement;
       if (target.closest("[data-file-item]")) return;
 
+      cancelPendingRename();
       const start = { x: event.clientX, y: event.clientY };
       marqueeStartRef.current = start;
       marqueeBaseSelectionRef.current = selectedFiles;
       marqueeAdditiveRef.current = event.shiftKey || hasToggleModifier(event);
       setSelectionRect({ start, end: start });
     },
-    [selectedFiles]
+    [cancelPendingRename, selectedFiles]
   );
 
   useEffect(() => {
@@ -195,9 +190,17 @@ export function useFileList({
         selectedFile?.path === file.path &&
         selectedFiles.length === 1 &&
         selectedFiles[0] === file.path;
+      const selectedByThisPress =
+        allowRename && selectedByPressRef.current === file.path;
+      selectedByPressRef.current = allowRename ? null : file.path;
 
       if (allowRename && !toggleKey && !shiftKey && isSinglePrimarySelection) {
-        if (clickTimeoutRef.current) {
+        // Rename needs a second, slow click on the name of a file that was
+        // already selected before this press.
+        const clickedName =
+          event.target instanceof Element &&
+          event.target.closest("[data-file-name]") !== null;
+        if (selectedByThisPress || !clickedName || clickTimeoutRef.current) {
           return;
         }
 
@@ -212,10 +215,7 @@ export function useFileList({
         return;
       }
 
-      if (clickTimeoutRef.current) {
-        clearTimeout(clickTimeoutRef.current);
-        clickTimeoutRef.current = null;
-      }
+      cancelPendingRename();
 
       lastClickedPathRef.current = file.path;
       const nextSelection = resolveMultiSelection({
@@ -238,6 +238,7 @@ export function useFileList({
     },
     [
       applySelection,
+      cancelPendingRename,
       onRenameRequest,
       orderedPaths,
       selectedFile?.path,
@@ -247,6 +248,7 @@ export function useFileList({
   );
 
   const handleDragStart = useCallback((e: React.DragEvent<HTMLElement>, file: FileItem) => {
+    cancelPendingRename();
     if (file.isDirectory) {
       e.preventDefault();
       return;
@@ -279,15 +281,10 @@ export function useFileList({
         labelElement.style.background = "transparent";
         labelElement.style.backgroundColor = "transparent";
 
-        if (isMacOSTheme || isWindowsTheme) {
-          labelElement.style.color = "white";
-          if (isMacOSTheme) {
-            labelElement.style.textShadow =
-              "rgba(0, 0, 0, 0.9) 0px 1px 0px, rgba(0, 0, 0, 0.85) 0px 1px 3px, rgba(0, 0, 0, 0.45) 0px 2px 3px";
-          } else if (isWindowsTheme) {
-            labelElement.style.textShadow = "1px 1px 2px rgba(0, 0, 0, 0.8)";
-          }
-        }
+        labelElement.style.color = "white";
+
+        labelElement.style.textShadow =
+          "rgba(0, 0, 0, 0.9) 0px 1px 0px, rgba(0, 0, 0, 0.85) 0px 1px 3px, rgba(0, 0, 0, 0.45) 0px 2px 3px";
       }
 
       clonedElement.style.background = "transparent";
@@ -361,7 +358,7 @@ export function useFileList({
         document.body.removeChild(dragImage);
       }
     }, 0);
-  }, [isMacOSTheme, isWindowsTheme, viewType]);
+  }, [cancelPendingRename, viewType]);
 
   const handleDragOver = useCallback((e: React.DragEvent<HTMLElement>, file: FileItem) => {
     if (
@@ -504,7 +501,6 @@ export function useFileList({
   return {
     files,
     viewType: viewType as ViewType,
-    isMacOSTheme,
     dropTargetPath,
     selectedFiles,
     containerRef,
@@ -517,8 +513,6 @@ export function useFileList({
     getIconPath,
     getDisplayName,
     getListIconAlt,
-    shouldShowThumbnail,
-    isImageFile,
     containerDragHandlers,
     itemDragHandlers,
     t,

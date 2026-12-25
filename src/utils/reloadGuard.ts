@@ -8,13 +8,13 @@
  * stay in sync; the inline index.html script mirrors the same keys/limits.
  */
 
-export const RELOAD_COUNT_KEY = "ryos:reload-count";
-export const RELOAD_WINDOW_KEY = "ryos:reload-window-start";
-export const STALE_RELOAD_KEY = "ryos-stale-reload";
+const RELOAD_COUNT_KEY = "ryos:reload-count";
+const RELOAD_WINDOW_KEY = "ryos:reload-window-start";
+const STALE_RELOAD_KEY = "ryos-stale-reload";
 
 export const MAX_RELOADS_PER_WINDOW = 3;
-export const RELOAD_WINDOW_MS = 60_000; // 1 minute
-export const STALE_RELOAD_COOLDOWN_MS = 10_000; // 10 seconds
+const RELOAD_WINDOW_MS = 60_000; // 1 minute
+const STALE_RELOAD_COOLDOWN_MS = 10_000; // 10 seconds
 
 function readInt(storage: Storage, key: string): number {
   return parseInt(storage.getItem(key) || "0", 10);

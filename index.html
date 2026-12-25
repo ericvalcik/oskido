@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-os-theme="macosx" data-os-platform="mac" data-os-mac-chrome="aqua" data-os-aqua-material="glass" style="background-color: #000">
+<html lang="en" data-os-theme="macosx" data-os-aqua-material="glass" style="background-color: #000">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
@@ -8,17 +8,16 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-    <meta name="apple-mobile-web-app-title" content="ryOS" />
+    <meta name="apple-mobile-web-app-title" content="oskido" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
     />
     <meta
       name="description"
-      content="An AI OS experience, made with Cursor"
+      content="A small web desktop in the style of Mac OS X"
     />
     <meta name="theme-color" content="#000000" />
-    <meta http-equiv="Permissions-Policy" content="camera=(self)" />
     <!-- Disable pull-to-refresh and overscroll behaviors on mobile -->
     <meta name="format-detection" content="telephone=no" />
     <meta name="msapplication-tap-highlight" content="no" />
@@ -26,47 +25,33 @@
     <!-- Cache control -->
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 
-    <!-- Preconnect to external domains for faster resource loading -->
-    <link rel="preconnect" href="https://www.youtube.com" />
-    <link rel="preconnect" href="https://i.ytimg.com" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="dns-prefetch" href="https://www.youtube.com" />
-    <link rel="dns-prefetch" href="https://i.ytimg.com" />
-    
-    <!-- Google Fonts: Noto Serif JP/KR, Kosugi Maru, and Nanum Gothic (700) -->
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@700&family=Noto+Serif+KR:wght@700&family=Kosugi+Maru&family=Nanum+Gothic:wght@700&display=swap" rel="stylesheet" />
-
     <!-- Preload critical fonts (used immediately on page load) -->
-    <link rel="preload" href="/fonts/ChicagoKare-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/geneva-12.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/LucidaGrande.woff2" as="font" type="font/woff2" crossorigin />
 
     <!-- Preload critical JSON data -->
     <link rel="preload" href="/data/filesystem.json" as="fetch" type="application/json" crossorigin="use-credentials" />
-    <link rel="preload" href="/data/applets.json" as="fetch" type="application/json" crossorigin="use-credentials" />
 
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://os.ryo.lu/" />
-    <meta property="og:title" content="ryOS" />
+    <meta property="og:title" content="oskido" />
     <meta
       property="og:description"
-      content="An AI OS experience, made with Cursor"
+      content="A small web desktop in the style of Mac OS X"
     />
-    <meta property="og:image" content="https://os.ryo.lu/icons/mac-512.png" />
-    <meta property="og:site_name" content="ryOS" />
+    <meta property="og:image" content="/icons/mac-512.png" />
+    <meta property="og:site_name" content="oskido" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="ryOS" />
+    <meta name="twitter:title" content="oskido" />
     <meta
       name="twitter:description"
-      content="An AI OS experience, made with Cursor"
+      content="A small web desktop in the style of Mac OS X"
     />
-    <meta name="twitter:image" content="https://os.ryo.lu/icons/mac-512.png" />
+    <meta name="twitter:image" content="/icons/mac-512.png" />
 
-    <title>ryOS</title>
+    <title>oskido</title>
     
     <!-- Stale bundle detection: reload if cached index.html references missing JS bundles -->
     <script>
@@ -96,7 +81,7 @@
           if (target && target.tagName === 'SCRIPT') {
             var src = target.src || '';
             if (src.indexOf('/assets/') !== -1 && src.indexOf('.js') !== -1) {
-              console.error('[ryOS] Bundle failed to load:', src);
+              console.error('[oskido] Bundle failed to load:', src);
               triggerStaleReload('Script tag error: ' + src);
             }
           }
@@ -122,7 +107,7 @@
             (stack.indexOf('/assets/') !== -1 && stack.indexOf('.js') !== -1);
 
           if (isModuleError || isAssetError) {
-            console.error('[ryOS] Module import failed:', message);
+            console.error('[oskido] Module import failed:', message);
             triggerStaleReload('Module import error: ' + message);
           }
         });
@@ -140,7 +125,7 @@
             var count = parseInt(sessionStorage.getItem(countKey) || '0', 10);
             var wStart = parseInt(sessionStorage.getItem(windowKey) || '0', 10);
             if (wStart && now - wStart <= 60000 && count >= 3) {
-              console.warn('[ryOS] Too many reloads (' + count + '), stopping to prevent loop');
+              console.warn('[oskido] Too many reloads (' + count + '), stopping to prevent loop');
               return;
             }
             if (!wStart || now - wStart > 60000) {
@@ -154,12 +139,12 @@
           // Cooldown check — prevent rapid-fire reloads (10 s window)
           var lastReload = sessionStorage.getItem(reloadKey);
           if (lastReload && (Date.now() - parseInt(lastReload, 10)) < 10000) {
-            console.warn('[ryOS] Recently reloaded for stale bundle, skipping to prevent loop');
+            console.warn('[oskido] Recently reloaded for stale bundle, skipping to prevent loop');
             return;
           }
 
           isReloading = true;
-          console.warn('[ryOS] Stale bundle detected, clearing caches and reloading...', reason);
+          console.warn('[oskido] Stale bundle detected, clearing caches and reloading...', reason);
           sessionStorage.setItem(reloadKey, String(Date.now()));
 
           if (window.caches) {
@@ -168,7 +153,7 @@
                 return caches.delete(name);
               }));
             }).then(function() {
-              console.log('[ryOS] Caches cleared');
+              console.log('[oskido] Caches cleared');
               doReload();
             }).catch(function() {
               doReload();
@@ -183,7 +168,7 @@
             navigator.serviceWorker.getRegistration().then(function(reg) {
               if (reg) {
                 reg.unregister().then(function() {
-                  console.log('[ryOS] Service worker unregistered');
+                  console.log('[oskido] Service worker unregistered');
                   forceReload();
                 }).catch(function() {
                   forceReload();
@@ -208,88 +193,38 @@
     </script>
   </head>
   <body style="background-color: #000; margin: 0">
-    <script src="/theme-bootstrap-config.js"></script>
     <script>
+      // First-paint appearance, before the bundle loads. Mirrors
+      // applyRootAppearance in src/stores/useThemeStore.ts; Aqua Glass and
+      // light mode are the defaults already present on <html>.
       (function () {
         try {
-          var rawTheme = localStorage.getItem("ryos:theme") || localStorage.getItem("os_theme");
-          var config = window.__RYOS_THEME_BOOTSTRAP__ || {
-            defaultTheme: "macosx",
-            defaultAquaMaterial: "glass",
-            themes: {
-              system7: { platform: "mac", macChrome: "system7", supportsDarkMode: false },
-              macosx: { platform: "mac", macChrome: "aqua", supportsDarkMode: true },
-              xp: { platform: "windows", macChrome: null, supportsDarkMode: false },
-              win98: { platform: "windows", macChrome: null, supportsDarkMode: false },
-            },
-          };
-          var themeConfig = rawTheme && config.themes && config.themes[rawTheme];
-          var theme = themeConfig ? rawTheme : config.defaultTheme || "macosx";
-          themeConfig = config.themes && config.themes[theme];
           var root = document.documentElement;
-          root.dataset.osTheme = theme;
-          // Mirror the platform/chrome attributes the React store will set later so first paint matches.
-          var platform = themeConfig && themeConfig.platform ? themeConfig.platform : "mac";
-          root.dataset.osPlatform = platform;
-          if (themeConfig && themeConfig.macChrome) {
-            root.dataset.osMacChrome = themeConfig.macChrome;
-          } else {
-            delete root.dataset.osMacChrome;
-          }
-          // Aqua material is a separate preference from the OS theme. Preserve
-          // explicit saved choices; default missing/invalid storage to Glass.
-          var rawAquaMaterial = localStorage.getItem("ryos:theme:aqua-material");
-          var aquaMaterial =
-            rawAquaMaterial === "classic" || rawAquaMaterial === "glass"
-              ? rawAquaMaterial
-              : config.defaultAquaMaterial || "glass";
-          if (theme === "macosx" && aquaMaterial === "glass") {
-            root.dataset.osAquaMaterial = "glass";
-          } else {
+          if (localStorage.getItem("ryos:theme:aqua-material") === "classic") {
             delete root.dataset.osAquaMaterial;
           }
-          // Dark mode is per-theme, only honored when the theme advertises support.
-          // Match useThemeStore#effectiveDarkFor (string prefs + legacy booleans + system).
-          var supportsDark = !!(themeConfig && themeConfig.supportsDarkMode);
-          var systemDark = false;
+
+          // "system" (or nothing stored) follows the OS; older builds stored booleans.
+          var pref = null;
           try {
-            systemDark =
-              window.matchMedia &&
-              window.matchMedia("(prefers-color-scheme: dark)").matches;
-          } catch (e0) {}
-
-          var isDarkBoot = false;
-          if (supportsDark) {
-            try {
-              var rawDark = localStorage.getItem("ryos:theme:dark");
-              var pref = null;
-              if (rawDark) {
-                var parsedDark = JSON.parse(rawDark);
-                if (
-                  parsedDark &&
-                  typeof parsedDark === "object" &&
-                  parsedDark[theme] !== undefined &&
-                  parsedDark[theme] !== null
-                ) {
-                  pref = parsedDark[theme];
-                }
-              }
-              if (pref === true || pref === "dark") isDarkBoot = true;
-              else if (pref === false || pref === "light") isDarkBoot = false;
-              else isDarkBoot = systemDark;
-            } catch (e1) {}
-
-            if (isDarkBoot) {
-              root.dataset.osColorScheme = "dark";
-              root.style.colorScheme = "dark";
-              root.classList.add("dark");
-            }
+            var stored = JSON.parse(localStorage.getItem("ryos:theme:dark"));
+            pref = stored && stored.macosx;
+          } catch (e) {}
+          var isDark =
+            pref === true ||
+            pref === "dark" ||
+            (pref !== false &&
+              pref !== "light" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (isDark) {
+            root.dataset.osColorScheme = "dark";
+            root.style.colorScheme = "dark";
+            root.classList.add("dark");
           }
         } catch (e) {}
       })();
     </script>
     <div id="root"></div>
-    <script src="/app-config.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,8 +1,9 @@
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
-import { appRegistry, getAppIconPath } from "@/config/appRegistry";
+import { getAppIconPath } from "@/config/appRegistry";
 import type { AppId } from "@/config/appRegistry";
 import { ThemedIcon } from "@/components/shared/ThemedIcon";
+import { getTranslatedAppName } from "@/utils/i18n";
 
 export interface SwitcherApp {
   appId: AppId;
@@ -55,7 +56,7 @@ export function AppSwitcher({ isVisible, apps, selectedIndex }: AppSwitcherProps
                     ) : (
                       <ThemedIcon
                         name={iconSrc}
-                        alt={appRegistry[appId]?.name ?? appId}
+                        alt={getTranslatedAppName(appId)}
                         className="size-16 object-contain"
                         draggable={false}
                       />
@@ -68,7 +69,7 @@ export function AppSwitcher({ isVisible, apps, selectedIndex }: AppSwitcherProps
               <span
                 className="text-white text-xs font-bold px-3 py-1 rounded-full truncate max-w-[140px] bg-black/70 border border-white/15"
               >
-                {appRegistry[apps[selectedIndex]?.appId]?.name ?? ""}
+                {apps[selectedIndex] && getTranslatedAppName(apps[selectedIndex].appId)}
               </span>
             </div>
           </div>

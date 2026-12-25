@@ -1,4 +1,4 @@
-export interface IndexedDBStoreItem {
+interface IndexedDBStoreItem {
   [key: string]: unknown;
 }
 
@@ -22,59 +22,20 @@ const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
   return btoa(chunks.join(""));
 };
 
-export const blobToBase64 = async (blob: Blob): Promise<string> => {
+const blobToBase64 = async (blob: Blob): Promise<string> => {
   const base64 = arrayBufferToBase64(await blob.arrayBuffer());
   return `data:${blob.type || "application/octet-stream"};base64,${base64}`;
 };
 
-export const base64ToBlob = (dataUrl: string): Blob => {
+const base64ToBytes = (base64: string) =>
+  Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+
+const base64ToBlob = (dataUrl: string): Blob => {
   const [meta, base64] = dataUrl.split(",");
   const mimeMatch = meta.match(/data:(.*);base64/);
   const mime = mimeMatch ? mimeMatch[1] : "application/octet-stream";
-  const binary = atob(base64);
-  const array = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  return new Blob([array], { type: mime });
+  return new Blob([base64ToBytes(base64)], { type: mime });
 };
-
-export async function readAndSerializeStoreItemByKey(
-  db: IDBDatabase,
-  storeName: string,
-  key: string
-): Promise<IndexedDBStoreItemWithKey | null> {
-  return new Promise((resolve, reject) => {
-    try {
-      const transaction = db.transaction(storeName, "readonly");
-      const store = transaction.objectStore(storeName);
-      const request = store.get(key);
-      request.onsuccess = async () => {
-        if (request.result === undefined || request.result === null) {
-          resolve(null);
-          return;
-        }
-        const item: IndexedDBStoreItemWithKey = {
-          key,
-          value: request.result as IndexedDBStoreItem,
-        };
-        resolve(await serializeStoreItem(item));
-      };
-      request.onerror = () => reject(request.error);
-    } catch (error) {
-      reject(error);
-    }
-  });
-}
-
-export async function readAndSerializeStoreItemsByKeys(
-  db: IDBDatabase,
-  storeName: string,
-  keys: string[]
-): Promise<IndexedDBStoreItemWithKey[]> {
-  const unique = [...new Set(keys.filter(Boolean))];
-  const results = await Promise.all(
-    unique.map((k) => readAndSerializeStoreItemByKey(db, storeName, k))
-  );
-  return results.filter((x): x is IndexedDBStoreItemWithKey => x != null);
-}
 
 export async function readStoreItems(
   db: IDBDatabase,
@@ -108,7 +69,7 @@ export async function readStoreItems(
   });
 }
 
-export async function serializeStoreItem(
+async function serializeStoreItem(
   item: IndexedDBStoreItemWithKey
 ): Promise<IndexedDBStoreItemWithKey> {
   const serializedValue: Record<string, unknown> = {
@@ -119,6 +80,9 @@ export async function serializeStoreItem(
     if (item.value[key] instanceof Blob) {
       serializedValue[key] = await blobToBase64(item.value[key] as Blob);
       serializedValue[`_isBlob_${key}`] = true;
+    } else if (item.value[key] instanceof ArrayBuffer) {
+      serializedValue[key] = arrayBufferToBase64(item.value[key] as ArrayBuffer);
+      serializedValue[`_isArrayBuffer_${key}`] = true;
     }
   }
 
@@ -134,7 +98,7 @@ export async function serializeStoreItems(
   return Promise.all(items.map((item) => serializeStoreItem(item)));
 }
 
-export function deserializeStoreItem(
+function deserializeStoreItem(
   item: IndexedDBStoreItemWithKey
 ): Record<string, unknown> {
   const restoredValue: Record<string, unknown> = {
@@ -146,6 +110,15 @@ export function deserializeStoreItem(
     if (item.value[isBlobKey] === true && typeof item.value[key] === "string") {
       restoredValue[key] = base64ToBlob(item.value[key] as string);
       delete restoredValue[isBlobKey];
+    }
+
+    const isArrayBufferKey = `_isArrayBuffer_${key}`;
+    if (
+      item.value[isArrayBufferKey] === true &&
+      typeof item.value[key] === "string"
+    ) {
+      restoredValue[key] = base64ToBytes(item.value[key] as string).buffer;
+      delete restoredValue[isArrayBufferKey];
     }
   }
 

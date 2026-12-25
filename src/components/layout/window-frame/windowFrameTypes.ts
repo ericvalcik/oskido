@@ -22,24 +22,12 @@ export interface WindowFrameProps {
   onNavigatePrevious?: () => void;
   // Close interception support
   interceptClose?: boolean;
-  menuBar?: React.ReactNode; // Add menuBar prop
   // Keep content mounted when minimized (useful for audio/video apps)
   keepMountedWhenMinimized?: boolean;
-  // Fullscreen toggle callback (for apps like iPod and Karaoke that support fullscreen)
+  // Shows a fullscreen button in the title bar
   onFullscreenToggle?: () => void;
-  /** Cover Flow toggle (shown left of fullscreen when set; iPod / Karaoke). */
-  onCoverFlowToggle?: () => void;
-  isCoverFlowActive?: boolean;
   // Disable auto-hide for notitlebar material (keeps titlebar always visible)
   disableTitlebarAutoHide?: boolean;
   // Custom content for the right side of the titlebar (replaces fullscreen button if provided)
   titleBarRightContent?: React.ReactNode;
-  /**
-   * Optional classic-Mac-OS-X-style drawer rendered attached to the
-   * window's right edge. The drawer is positioned inside the same
-   * coordinate space as the window content so it pins to the window
-   * during drag/resize. The component is responsible for its own
-   * open/closed animation; WindowFrame just provides the slot.
-   */
-  drawer?: React.ReactNode;
 }

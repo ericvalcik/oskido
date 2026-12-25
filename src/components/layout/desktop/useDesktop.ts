@@ -1,4 +1,3 @@
-import type { AnyApp } from "@/apps/base/types";
 import type { AppId } from "@/config/appRegistry";
 import {
   useState,
@@ -10,14 +9,12 @@ import {
 import type { DragEvent, MouseEvent as ReactMouseEvent } from "react";
 import { SortType } from "@/apps/finder/components/FinderMenuBar";
 import { usePointerLongPress } from "@/hooks/usePointerLongPress";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { useFilesStore, type FileSystemItem } from "@/stores/useFilesStore";
 import { useShallow } from "zustand/react/shallow";
 import { useLaunchApp } from "@/hooks/useLaunchApp";
 import type { LaunchOriginRect } from "@/stores/useAppStore";
-import { STORES, dbOperations } from "@/utils/indexedDB";
+import { emptyTrash } from "@/utils/emptyTrash";
 import { useTranslation } from "react-i18next";
-import { useWallpaper } from "@/hooks/useWallpaper";
 import { useShuffleWallpaper } from "@/hooks/useShuffleWallpaper";
 import {
   createSelectionRect,
@@ -29,8 +26,6 @@ import {
   type SelectionPoint,
 } from "@/utils/selection";
 import type { MenuItem } from "@/components/ui/right-click-menu";
-import { isDesktop } from "@/utils/platform";
-import { getWallpaperStyles } from "./desktopWallpaperUtils";
 import { openDesktopAlias } from "./openDesktopAlias";
 import {
   getDesktopAppItemId,
@@ -47,22 +42,18 @@ import type {
   DesktopItemId,
   DesktopItemDefinition,
 } from "./desktopTypes";
-import { useDesktopVideoWallpaper } from "./useDesktopVideoWallpaper";
 
 export function useDesktop({
   apps,
   toggleApp,
   onClick,
-  desktopStyles,
 }: DesktopProps) {
   const { t } = useTranslation();
   const [selectedItemIds, setSelectedItemIds] = useState<DesktopItemId[]>([]);
   const [selectionAnchorId, setSelectionAnchorId] =
     useState<DesktopItemId | null>(null);
-  const { wallpaperSource, isVideoWallpaper } = useWallpaper();
   // Resolve shuffle wallpapers into a concrete rotating asset source.
   useShuffleWallpaper();
-  const { videoRef } = useDesktopVideoWallpaper(isVideoWallpaper);
   const desktopRef = useRef<HTMLDivElement>(null);
   const marqueeStartRef = useRef<SelectionPoint | null>(null);
   const marqueeBaseSelectionRef = useRef<DesktopItemId[]>([]);
@@ -88,22 +79,13 @@ export function useDesktop({
   >(null);
   const [isEmptyTrashDialogOpen, setIsEmptyTrashDialogOpen] = useState(false);
 
-  const {
-    currentTheme,
-    isWindowsTheme,
-    isMacOSTheme,
-    isSystem7Theme,
-  } = useThemeFlags();
-
-  const isDesktopApp = isDesktop();
-
   const launchApp = useLaunchApp();
 
-  const desktopAndTrashItems = useFilesStore(
+  const desktopItems = useFilesStore(
     useShallow((state) => {
       const result: FileSystemItem[] = [];
       for (const [path, item] of Object.entries(state.items)) {
-        if (path.startsWith("/Desktop/") || path === "/Trash") {
+        if (path.startsWith("/Desktop/")) {
           result.push(item);
         }
       }
@@ -120,27 +102,27 @@ export function useDesktop({
   );
 
   const getItemsInPath = useFilesStore((state) => state.getItemsInPath);
-  const updateItemMetadata = useFilesStore((state) => state.updateItemMetadata);
   const createAlias = useFilesStore((state) => state.createAlias);
   const removeItem = useFilesStore((state) => state.removeItem);
-  const emptyTrash = useFilesStore((state) => state.emptyTrash);
   const getTrashItems = useFilesStore((state) => state.getTrashItems);
-  const trashItem = desktopAndTrashItems.find((item) => item.path === "/Trash");
-  const trashIcon = trashItem?.icon || "/icons/trash-empty.png";
 
   const desktopShortcuts = useMemo(
     () =>
-      desktopAndTrashItems
+      desktopItems
         .filter(
           (item) =>
             item.status === "active" &&
             item.path.startsWith("/Desktop/") &&
-            !item.isDirectory &&
-            (!item.hiddenOnThemes ||
-              !item.hiddenOnThemes.includes(currentTheme))
+            !item.isDirectory
         )
-        .sort((a, b) => compareDesktopShortcuts(a, b, isSystem7Theme)),
-    [desktopAndTrashItems, currentTheme, isSystem7Theme]
+        .sort((a, b) =>
+          sortType === "name"
+            ? getDesktopShortcutDisplayName(a, getItem).localeCompare(
+                getDesktopShortcutDisplayName(b, getItem)
+              )
+            : compareDesktopShortcuts(a, b)
+        ),
+    [desktopItems, getItem, sortType]
   );
 
   const getDisplayName = useCallback(
@@ -199,24 +181,14 @@ export function useDesktop({
       if (appId || (path && path.startsWith("/Applications/"))) {
         const finalAppId = appId || getItem(path)?.appId;
         if (finalAppId) {
-          const existingShortcut = desktopItems.find(
+          aliasExists = desktopItems.some(
             (item) =>
               item.aliasType === "app" &&
               item.aliasTarget === finalAppId &&
               item.status === "active"
           );
-          aliasExists = !!existingShortcut;
 
-          if (aliasExists && existingShortcut) {
-            if (
-              existingShortcut.hiddenOnThemes &&
-              existingShortcut.hiddenOnThemes.length > 0
-            ) {
-              updateItemMetadata(existingShortcut.path, {
-                hiddenOnThemes: [],
-              });
-            }
-          } else {
+          if (!aliasExists) {
             createAlias(path || "", name, "app", finalAppId);
           }
         }
@@ -258,11 +230,6 @@ export function useDesktop({
     onTouchMove: desktopLongPress.onTouchMove,
     onTouchEnd: desktopLongPress.onTouchEnd,
     onTouchCancel: desktopLongPress.onTouchCancel,
-  };
-
-  const finalStyles = {
-    ...getWallpaperStyles(wallpaperSource, isVideoWallpaper),
-    ...desktopStyles,
   };
 
   const clearSelection = useCallback(() => {
@@ -352,44 +319,14 @@ export function useDesktop({
   };
 
   const confirmEmptyTrash = async () => {
-    const contentUUIDsToDelete = emptyTrash();
-
     try {
-      for (const uuid of contentUUIDsToDelete) {
-        await dbOperations.delete(STORES.TRASH, uuid);
-      }
-      console.log("[Desktop] Cleared trash content from IndexedDB.");
+      await emptyTrash();
     } catch (err) {
       console.error("Error clearing trash content from IndexedDB:", err);
     }
 
     setIsEmptyTrashDialogOpen(false);
   };
-
-  const sortedApps = [...apps]
-    .filter(
-      (app) =>
-        app.id !== "finder" &&
-        app.id !== "control-panels" &&
-        app.id !== "applet-viewer"
-    )
-    .sort((a, b) => {
-      switch (sortType) {
-        case "name":
-          return a.name.localeCompare(b.name);
-        case "kind":
-          return a.id.localeCompare(b.id);
-        default:
-          return 0;
-      }
-    });
-
-  const displayedApps =
-    isMacOSTheme
-      ? sortedApps.filter(
-          (app) => app.id === "ipod" || app.id === "applet-viewer"
-        )
-      : sortedApps;
 
   const desktopItemsInOrder = useMemo<DesktopItemDefinition[]>(() => {
     const items: DesktopItemDefinition[] = [
@@ -403,24 +340,8 @@ export function useDesktop({
       })),
     ];
 
-    if (desktopShortcuts.length === 0) {
-      items.push(
-        ...displayedApps.map((app) => ({
-          id: getDesktopAppItemId(app.id),
-          kind: "app" as const,
-        }))
-      );
-    }
-
-    if (!isMacOSTheme) {
-      items.push({
-        id: getDesktopAppItemId("trash"),
-        kind: "app",
-      });
-    }
-
     return items;
-  }, [isMacOSTheme, desktopShortcuts, displayedApps]);
+  }, [desktopShortcuts]);
 
   // Paint the marquee rect element directly (no React state per pointer move).
   const paintMarqueeRect = useCallback(
@@ -609,23 +530,6 @@ export function useDesktop({
         },
       ];
     } else if (contextMenuAppId) {
-      if (contextMenuAppId === "trash") {
-        return [
-          {
-            type: "item",
-            label: t("apps.finder.contextMenu.open"),
-            onSelect: () => {
-              localStorage.setItem("ryos:app:finder:initial-path", "/Trash");
-              const finderApp = apps.find((app) => app.id === "finder");
-              if (finderApp) {
-                toggleApp(finderApp.id);
-              }
-              setContextMenuPos(null);
-              setContextMenuAppId(null);
-            },
-          },
-        ];
-      }
       return [
         {
           type: "item",
@@ -664,7 +568,7 @@ export function useDesktop({
         {
           type: "item",
           label: t("common.desktop.setWallpaper"),
-          onSelect: () => toggleApp("control-panels"),
+          onSelect: () => toggleApp("control-panels", { defaultTab: "wallpaper" }),
         },
       ];
     }
@@ -675,13 +579,7 @@ export function useDesktop({
     [selectedItemIds]
   );
 
-  const macintoshHdName = useMemo(
-    () =>
-      isWindowsTheme
-        ? t("common.desktop.myComputer")
-        : t("apps.finder.window.macintoshHd"),
-    [isWindowsTheme, t]
-  );
+  const macintoshHdName = useMemo(() => t("apps.finder.window.macintoshHd"), [t]);
 
   const handleShortcutDoubleClick = useCallback(
     (shortcut: FileSystemItem, e: ReactMouseEvent<HTMLDivElement>) => {
@@ -699,42 +597,6 @@ export function useDesktop({
     [handleAliasOpen, clearSelection]
   );
 
-  const handleAppDoubleClick = useCallback(
-    (app: AnyApp, e: ReactMouseEvent<HTMLDivElement>) => {
-      e.stopPropagation();
-      const rect = e.currentTarget.getBoundingClientRect();
-      const launchOrigin: LaunchOriginRect = {
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height,
-      };
-      toggleApp(app.id, undefined, launchOrigin);
-      clearSelection();
-    },
-    [toggleApp, clearSelection]
-  );
-
-  const handleTrashDoubleClick = useCallback(
-    (e: ReactMouseEvent<HTMLDivElement>) => {
-      e.stopPropagation();
-      localStorage.setItem("ryos:app:finder:initial-path", "/Trash");
-      const finderApp = apps.find((app) => app.id === "finder");
-      if (finderApp) {
-        const rect = e.currentTarget.getBoundingClientRect();
-        const launchOrigin: LaunchOriginRect = {
-          x: rect.left,
-          y: rect.top,
-          width: rect.width,
-          height: rect.height,
-        };
-        toggleApp(finderApp.id, undefined, launchOrigin);
-      }
-      clearSelection();
-    },
-    [apps, toggleApp, clearSelection]
-  );
-
   const closeContextMenu = useCallback(() => {
     setContextMenuPos(null);
     setContextMenuAppId(null);
@@ -744,10 +606,6 @@ export function useDesktop({
   return {
     t,
     desktopRef,
-    videoRef,
-    wallpaperSource,
-    isVideoWallpaper,
-    finalStyles,
     longPressHandlers,
     handleBlankMouseDown,
     handleDesktopClick,
@@ -761,15 +619,8 @@ export function useDesktop({
       setContextMenuShortcutPath(null);
       clearSelection();
     },
-    isDesktopApp,
-    isWindowsTheme,
-    isMacOSTheme,
-    currentTheme,
     macintoshHdName,
-    trashName: t("common.menu.trash"),
-    trashIcon,
     desktopShortcuts,
-    displayedApps,
     getDisplayName,
     getShortcutIcon,
     isItemSelected,
@@ -779,8 +630,6 @@ export function useDesktop({
     handleShortcutContextMenu,
     handlePrefetchShortcut,
     handleShortcutDoubleClick,
-    handleAppDoubleClick,
-    handleTrashDoubleClick,
     contextMenuPos,
     closeContextMenu,
     getContextMenuItems,

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useAppStore } from "@/stores/useAppStore";
 import { matchesShortcut, type ShortcutId } from "@/utils/shortcuts";
 
-export type MenuShortcutHandlers = Partial<Record<ShortcutId, () => void>>;
+type MenuShortcutHandlers = Partial<Record<ShortcutId, () => void>>;
 
 /**
  * Bind menu-action keyboard shortcuts (e.g. ⌘S / Ctrl+S to Save) for an app

@@ -1,57 +1,54 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { useAppHelpAboutDialogs } from "@/hooks/useAppHelpAboutDialogs";
 import type {
   ChangeEvent,
   DragEvent,
-  KeyboardEvent,
   MouseEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useFileSystem } from "./useFileSystem";
+import { canChangeItem, getParentPath } from "../utils/fileSystemHelpers";
+import {
+  getStoreForFile,
+  isImageFile,
+  loadFileContent,
+} from "@/utils/indexedDBOperations";
 import { ViewType, SortType } from "../components/FinderMenuBar";
-import { useFileSystem, DocumentContent } from "./useFileSystem";
-import { STORES, dbOperations } from "@/utils/indexedDB";
 import { calculateStorageSpace } from "@/stores/useFinderStore";
 import { FileItem } from "../components/FileList";
 import { useFinderStore } from "@/stores/useFinderStore";
-import { useAppStore, type LaunchOriginRect } from "@/stores/useAppStore";
+import { useAppStore } from "@/stores/useAppStore";
 import { MenuItem } from "@/components/ui/right-click-menu";
 import { usePointerLongPress } from "@/hooks/usePointerLongPress";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { toast } from "sonner";
-import { importAppletFile } from "@/utils/appletImportExport";
 import { useTranslatedHelpItems } from "@/hooks/useTranslatedHelpItems";
 import { getTranslatedFolderNameFromName } from "@/utils/i18n";
 import {
   compareFinderItemsByDisplayName,
+  compareFinderItemsBySize,
   compareFinderSortText,
 } from "@/utils/finderDisplay";
 import { helpItems } from "../index";
-import { useFilesStoreShallow } from "@/stores/useFilesStore";
+import {
+  ensureFileContentLoaded,
+  useFilesStoreShallow,
+} from "@/stores/useFilesStore";
 import { useDockStore } from "@/stores/useDockStore";
 import {
   emitFileRenamed,
-  emitFileSaved,
-  emitFileUpdated,
 } from "@/utils/appEventBus";
-import { useAirDropStore } from "@/stores/useAirDropStore";
-import { useChatsStore } from "@/stores/useChatsStore";
 
 type FinderUndoAction =
   | { type: "moveToTrash"; fileName: string; originalPath: string }
   | { type: "rename"; basePath: string; oldName: string; newName: string };
 
-const SIDEBAR_HIDDEN_FOLDERS = new Set(["/Trash", "/Sites"]);
+const SIDEBAR_HIDDEN_FOLDERS = new Set(["/Trash"]);
 
 // Explicit sidebar folder order; any visible folders not listed here keep their
 // natural order, appended after these.
 const SIDEBAR_FOLDER_ORDER = [
   "/Applications",
-  "/Applets",
   "/Documents",
   "/Images",
-  "/Music",
-  "/Videos",
-  "/Books",
 ];
 
 // Type for Finder initial data
@@ -72,13 +69,6 @@ const getFileType = (
   // Check for directory first
   if (file.isDirectory) {
     return t("apps.finder.fileTypes.folder");
-  }
-
-  // Check for specific known virtual types *before* appId
-  if (file.type === "Music") return t("apps.finder.fileTypes.mp3Audio");
-  if (file.type === "Video") return t("apps.finder.fileTypes.quicktimeMovie");
-  if (file.type === "site-link") {
-    return t("apps.finder.fileTypes.internetShortcut");
   }
 
   // Check for application
@@ -119,28 +109,15 @@ const getFileType = (
   }
 };
 
-// Function to decode URL-encoded path for display
-const getDisplayPath = (path: string): string => {
-  // Split path by segments and decode each segment
-  return path
-    .split("/")
-    .map((segment) => {
-      try {
-        return segment ? decodeURIComponent(segment) : segment;
-      } catch {
-        return segment; // If decoding fails, return as-is
-      }
-    })
-    .join("/");
+const splitFileName = (name: string): { base: string; extension: string } => {
+  const dot = name.lastIndexOf(".");
+  return dot > 0
+    ? { base: name.slice(0, dot), extension: name.slice(dot) }
+    : { base: name, extension: "" };
 };
 
-// Helper to get parent path
-const getParentPath = (path: string): string => {
-  if (path === "/") return "/";
-  const parts = path.split("/").filter(Boolean);
-  if (parts.length <= 1) return "/";
-  return "/" + parts.slice(0, -1).join("/");
-};
+/** A slash would put the item in another folder, so store it as Mac OS did. */
+const toFileName = (input: string): string => input.trim().replace(/\//g, ":");
 
 export interface UseFinderLogicProps {
   isWindowOpen: boolean;
@@ -157,19 +134,8 @@ export function useFinderLogic({
 }: UseFinderLogicProps) {
   const { t, i18n } = useTranslation();
   const translatedHelpItems = useTranslatedHelpItems("finder", helpItems);
-  const {
-    currentTheme,
-    isWindowsTheme,
-    isMacOSTheme,
-  } = useThemeFlags();
 
   // Dialog state
-  const {
-    isHelpDialogOpen,
-    setIsHelpDialogOpen,
-    isAboutDialogOpen,
-    setIsAboutDialogOpen,
-  } = useAppHelpAboutDialogs();
   const [isEmptyTrashDialogOpen, setIsEmptyTrashDialogOpen] = useState(false);
   const [isRenameDialogOpen, setIsRenameDialogOpen] = useState(false);
   const [renameValue, setRenameValue] = useState("");
@@ -189,19 +155,16 @@ export function useFinderLogic({
   const [contextMenuFile, setContextMenuFile] = useState<FileItem | null>(null);
 
   // Refs
-  const pathInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Stores
   const {
     getItem: getFileItem,
     getItemsInPath,
-    updateItemMetadata,
     createAlias,
   } = useFilesStoreShallow((state) => ({
     getItem: state.getItem,
     getItemsInPath: state.getItemsInPath,
-    updateItemMetadata: state.updateItemMetadata,
     createAlias: state.createAlias,
   }));
   const addDockItem = useDockStore((state) => state.addItem);
@@ -312,7 +275,7 @@ export function useFinderLogic({
     selectionAnchorPath,
     isLoading,
     error,
-    handleFileOpen: originalHandleFileOpen,
+    handleFileOpen,
     handleFileSelect,
     navigateUp,
     navigateToPath,
@@ -324,7 +287,7 @@ export function useFinderLogic({
     navigateForward,
     canNavigateBack,
     canNavigateForward,
-    saveFile: originalSaveFile,
+    saveFile,
     renameFile: originalRenameFile,
     createFolder,
     moveFile,
@@ -442,16 +405,6 @@ export function useFinderLogic({
     [moveToTrash, pushUndoAction]
   );
 
-  // Wrap the original handleFileOpen - now only calls the original without TextEditStore updates
-  const handleFileOpen = async (file: FileItem, launchOrigin?: LaunchOriginRect) => {
-    // Call original file open handler from useFileSystem
-    originalHandleFileOpen(file, launchOrigin);
-    // TextEditStore updates removed - TextEdit instances now manage their own state
-  };
-
-  // Use the original saveFile directly without TextEditStore updates
-  const saveFile = originalSaveFile;
-
   // Update storage space periodically
   useEffect(() => {
     const interval = setInterval(() => {
@@ -484,7 +437,7 @@ export function useFinderLogic({
           // For now, directories are considered smaller than files
           if (a.isDirectory && !b.isDirectory) return -1;
           if (!a.isDirectory && b.isDirectory) return 1;
-          return 0;
+          return compareFinderItemsBySize(a, b, finderSortLanguage);
         case "date":
           // Sort by modified date, directories first
           if (a.isDirectory && !b.isDirectory) return -1;
@@ -532,48 +485,50 @@ export function useFinderLogic({
     appStore.launchApp("finder", { path: initialPath }, undefined, true);
   };
 
+  // Save a file from the visitor's device, in a folder that can hold its kind
+  const importFile = async (file: File) => {
+    const isImage = isImageFile({ name: file.name });
+    if (!isImage && !file.type.startsWith("text/") && !file.name.endsWith(".md")) {
+      toast.error(t("apps.finder.messages.importFailed"), {
+        description: file.name,
+      });
+      return;
+    }
+
+    try {
+      const isIn = (folder: string) => `${currentPath}/`.startsWith(`${folder}/`);
+      const folder = isImage
+        ? isIn("/Images") ? currentPath : "/Images"
+        : isIn("/Documents") ? currentPath : "/Documents";
+      const name = getFreeName(folder, file.name);
+      const path = `${folder}/${name}`;
+
+      await saveFile({
+        name,
+        path,
+        content: isImage
+          ? new Blob([await file.arrayBuffer()], { type: file.type })
+          : await file.text(),
+      });
+
+      if (folder !== currentPath) navigateToPath(folder);
+    } catch (err) {
+      console.error("Error importing file:", err);
+      toast.error(t("apps.finder.messages.importFailed"), {
+        description: t("apps.finder.messages.importFailedDesc"),
+      });
+    }
+  };
+
   // External file drop handler (from outside the app)
   const handleFileDrop = async (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingOver(false);
 
-    // Only handle external files (from the user's disk)
-    // If no files in dataTransfer, this might be an internal move which is handled by FileList
-    if (e.dataTransfer.files.length === 0) {
-      return;
-    }
-
-    // Only allow drops in the Documents directory
-    if (currentPath !== "/Documents") {
-      return;
-    }
-
-    const file = e.dataTransfer.files[0];
-    if (file) {
-      // Only accept text and markdown files
-      if (!file.type.startsWith("text/") && !file.name.endsWith(".md")) {
-        return;
-      }
-
-      try {
-        const text = await file.text();
-        const filePath = `/Documents/${file.name}`;
-
-        await saveFile({
-          name: file.name,
-          path: filePath,
-          content: text,
-        });
-
-        // Notify file was added
-        emitFileUpdated({
-          name: file.name,
-          path: filePath,
-        });
-      } catch (err) {
-        console.error("Error saving dropped file:", err);
-      }
+    // Without files this is an internal move, which FileList handles
+    for (const file of Array.from(e.dataTransfer.files)) {
+      await importFile(file);
     }
   };
 
@@ -628,6 +583,16 @@ export function useFinderLogic({
     moveFile(sourceItem, currentPath);
   };
 
+  /** The name itself, or with a number after it when the folder has it already. */
+  const getFreeName = (folder: string, name: string): string => {
+    const { base, extension } = splitFileName(name);
+    let freeName = name;
+    for (let count = 2; getFileItem(`${folder}/${freeName}`); count++) {
+      freeName = `${base} ${count}${extension}`;
+    }
+    return freeName;
+  };
+
   const handleImportFile = () => {
     fileInputRef.current?.click();
   };
@@ -636,233 +601,8 @@ export function useFinderLogic({
     e: ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const fileExtension = file.name.toLowerCase();
-      const isAppletFile =
-        fileExtension.endsWith(".app") || fileExtension.endsWith(".gz");
-      const isAppletsDir = currentPath === "/Applets";
-
-      // .app and .gz files always go to /Applets, regardless of current directory
-      if (isAppletFile) {
-        try {
-          // Use shared import function
-          const importedData = await importAppletFile(file);
-
-          const filePath = `/Applets/${importedData.name}`;
-
-          await saveFile({
-            name: importedData.name,
-            path: filePath,
-            content: importedData.content,
-            type: "html",
-            icon: importedData.icon,
-            shareId: importedData.shareId,
-            createdBy: importedData.createdBy,
-          });
-
-          // Update additional metadata if present
-          if (
-            importedData.windowWidth ||
-            importedData.windowHeight ||
-            importedData.createdAt ||
-            importedData.modifiedAt
-          ) {
-            updateItemMetadata(filePath, {
-              ...(importedData.windowWidth !== undefined && {
-                windowWidth: importedData.windowWidth,
-              }),
-              ...(importedData.windowHeight !== undefined && {
-                windowHeight: importedData.windowHeight,
-              }),
-              ...(importedData.createdAt !== undefined && {
-                createdAt: importedData.createdAt,
-              }),
-              ...(importedData.modifiedAt !== undefined && {
-                modifiedAt: importedData.modifiedAt,
-              }),
-            });
-          }
-
-          // Notify file was added
-          emitFileSaved({
-            name: importedData.name,
-            path: filePath,
-            content: importedData.content,
-            icon: importedData.icon,
-          });
-
-          toast.success(t("apps.finder.messages.appletImported"), {
-            description: t("apps.finder.messages.appletImportedDesc", {
-              name: importedData.name,
-              iconText: importedData.icon
-                ? t("apps.finder.messages.appletImportedIconText", {
-                    icon: importedData.icon,
-                  })
-                : "",
-            }),
-          });
-
-          // Navigate to /Applets if not already there
-          if (!isAppletsDir) {
-            navigateToPath("/Applets");
-          }
-        } catch (error) {
-          console.error("Import failed:", error);
-          toast.error(t("apps.finder.messages.importFailed"), {
-            description: t("apps.finder.messages.importFailedAppletDesc"),
-          });
-        } finally {
-          e.target.value = "";
-        }
-        return;
-      }
-
-      // EPUB books: store the binary as a Blob in /Books
-      const isBooksDir = currentPath === "/Books";
-      if (isBooksDir || fileExtension.endsWith(".epub")) {
-        if (!fileExtension.endsWith(".epub")) {
-          toast.error(t("apps.finder.messages.invalidFileType"), {
-            description: t("apps.finder.messages.invalidFileTypeDesc"),
-          });
-          e.target.value = "";
-          return;
-        }
-        try {
-          const fileName = file.name;
-          const filePath = `/Books/${fileName}`;
-          // Store the raw bytes as a Blob rather than the picker File so the
-          // IndexedDB record stays readable after reloads (a File reference
-          // can later throw "Internal error" on read).
-          const bytes = await file.arrayBuffer();
-          const blob = new Blob([bytes], { type: "application/epub+zip" });
-          await saveFile({
-            name: fileName,
-            path: filePath,
-            content: blob,
-            type: "epub",
-          });
-          emitFileSaved({ name: fileName, path: filePath });
-          if (!isBooksDir) {
-            navigateToPath("/Books");
-          }
-        } catch (err) {
-          console.error("Error importing book:", err);
-          toast.error(t("apps.finder.messages.importFailed"), {
-            description: t("apps.finder.messages.importFailedDesc"),
-          });
-        } finally {
-          e.target.value = "";
-        }
-        return;
-      }
-
-      // Check if we're in Applets directory for HTML files
-      if (isAppletsDir) {
-        // In Applets: accept .html and .htm files
-        if (!fileExtension.endsWith(".html") && !fileExtension.endsWith(".htm")) {
-          toast.error(t("apps.finder.messages.invalidFileType"), {
-            description: t("apps.finder.messages.invalidFileTypeDesc"),
-          });
-          e.target.value = "";
-          return;
-        }
-      } else {
-        // In other directories: accept text and markdown files
-        if (!file.type.startsWith("text/") && !file.name.endsWith(".md")) {
-          e.target.value = "";
-          return;
-        }
-      }
-
-      try {
-        // Handle applet HTML files (when in /Applets directory)
-        if (isAppletsDir) {
-          // Use shared import function
-          const importedData = await importAppletFile(file);
-
-          const filePath = `/Applets/${importedData.name}`;
-
-          await saveFile({
-            name: importedData.name,
-            path: filePath,
-            content: importedData.content,
-            type: "html",
-            icon: importedData.icon,
-            shareId: importedData.shareId,
-            createdBy: importedData.createdBy,
-          });
-
-          // Update additional metadata if present
-          if (
-            importedData.windowWidth ||
-            importedData.windowHeight ||
-            importedData.createdAt ||
-            importedData.modifiedAt
-          ) {
-            updateItemMetadata(filePath, {
-              ...(importedData.windowWidth !== undefined && {
-                windowWidth: importedData.windowWidth,
-              }),
-              ...(importedData.windowHeight !== undefined && {
-                windowHeight: importedData.windowHeight,
-              }),
-              ...(importedData.createdAt !== undefined && {
-                createdAt: importedData.createdAt,
-              }),
-              ...(importedData.modifiedAt !== undefined && {
-                modifiedAt: importedData.modifiedAt,
-              }),
-            });
-          }
-
-          // Notify file was added
-          emitFileSaved({
-            name: importedData.name,
-            path: filePath,
-            content: importedData.content,
-            icon: importedData.icon,
-          });
-
-          toast.success(t("apps.finder.messages.appletImported"), {
-            description: t("apps.finder.messages.appletImportedDesc", {
-              name: importedData.name,
-              iconText: importedData.icon
-                ? t("apps.finder.messages.appletImportedIconText", {
-                    icon: importedData.icon,
-                  })
-                : "",
-            }),
-          });
-        } else {
-          // Handle regular text files
-          const text = await file.text();
-          const fileName = file.name;
-          const basePath = currentPath === "/" ? "" : currentPath;
-          const filePath = `${basePath}/${fileName}`;
-
-          await saveFile({
-            name: fileName,
-            path: filePath,
-            content: text,
-          });
-
-          // Notify file was added
-          emitFileUpdated({
-            name: fileName,
-            path: filePath,
-          });
-        }
-
-        // Clear the input
-        e.target.value = "";
-      } catch (err) {
-        console.error("Error importing file:", err);
-        toast.error(t("apps.finder.messages.importFailed"), {
-          description: t("apps.finder.messages.importFailedDesc"),
-        });
-        e.target.value = "";
-      }
-    }
+    e.target.value = "";
+    if (file) await importFile(file);
   };
 
   const handleRename = () => {
@@ -873,7 +613,7 @@ export function useFinderLogic({
 
   const handleRenameSubmit = async (newName: string) => {
     if (!selectedFile || !newName || !newName.trim()) return;
-    const trimmedNewName = newName.trim();
+    const trimmedNewName = toFileName(newName);
     if (selectedFile.name === trimmedNewName) {
       setIsRenameDialogOpen(false);
       return;
@@ -881,7 +621,7 @@ export function useFinderLogic({
 
     const basePath = currentPath === "/" ? "" : currentPath;
     const oldPathForRename = `${basePath}/${selectedFile.name}`;
-    await originalRenameFile(oldPathForRename, trimmedNewName);
+    if (!(await originalRenameFile(oldPathForRename, trimmedNewName))) return;
 
     pushUndoAction({
       type: "rename",
@@ -903,63 +643,33 @@ export function useFinderLogic({
   const handleDuplicate = async () => {
     if (!selectedFile || selectedFile.isDirectory) return; // Can only duplicate files
     try {
-      // Create a copy name
-      const ext = selectedFile.name.includes(".")
-        ? `.${selectedFile.name.split(".").pop()}`
-        : "";
-      const baseName = selectedFile.name.replace(ext, "");
-      let copyIndex = 1;
-      let copyName = `${baseName} ${t("apps.finder.defaultNames.copy")}${ext}`;
-      // Fix path construction here
-      const basePath = currentPath === "/" ? "" : currentPath;
-      let copyPath = `${basePath}/${copyName}`;
-
-      // Ensure unique name
-      while (getFileItem(copyPath)) {
-        copyIndex++;
-        copyName = `${baseName} ${t("apps.finder.defaultNames.copy")} ${copyIndex}${ext}`;
-        copyPath = `${basePath}/${copyName}`;
-      }
-
-      // Get the file metadata to find UUID
       const fileMetadata = getFileItem(selectedFile.path);
-
-      if (!fileMetadata || !fileMetadata.uuid) {
-        console.error(
-          "Could not find file metadata or UUID for:",
-          selectedFile.path
-        );
+      const storeName = getStoreForFile(selectedFile.path, selectedFile);
+      if (!fileMetadata?.uuid || !storeName) {
+        console.error("Could not find the content of:", selectedFile.path);
         return;
       }
 
-      // Fetch content for the selected file using UUID
-      let contentToCopy: string | Blob | undefined;
-      // Determine store based on selectedFile.path, not currentPath
-      const storeName = selectedFile.path.startsWith("/Documents/")
-        ? STORES.DOCUMENTS
-        : selectedFile.path.startsWith("/Images/")
-        ? STORES.IMAGES
-        : null;
-      if (storeName) {
-        const contentData = await dbOperations.get<DocumentContent>(
-          storeName,
-          fileMetadata.uuid
-        );
-        if (contentData) {
-          contentToCopy =
-            contentData.content instanceof ArrayBuffer
-              ? new Blob([contentData.content])
-              : contentData.content;
-        }
-      }
-
-      if (contentToCopy === undefined) {
+      await ensureFileContentLoaded(selectedFile.path, fileMetadata.uuid);
+      const stored = await loadFileContent(fileMetadata.uuid, storeName);
+      if (!stored) {
         console.error(
           "Could not retrieve content for duplication:",
           selectedFile.path
         );
-        return; // Or show an error
+        return;
       }
+      const contentToCopy =
+        stored.content instanceof ArrayBuffer
+          ? new Blob([stored.content])
+          : stored.content;
+
+      const { base, extension } = splitFileName(selectedFile.name);
+      const copyName = getFreeName(
+        currentPath,
+        `${base} ${t("apps.finder.defaultNames.copy")}${extension}`
+      );
+      const copyPath = `${currentPath === "/" ? "" : currentPath}/${copyName}`;
 
       // Use saveFile to create the duplicate
       await saveFile({
@@ -996,7 +706,7 @@ export function useFinderLogic({
 
   const handleNewFolderSubmit = (name: string) => {
     if (!name || !name.trim()) return;
-    const trimmedName = name.trim();
+    const trimmedName = toFileName(name);
     const basePath = currentPath === "/" ? "" : currentPath;
     const newPath = `${basePath}/${trimmedName}`;
 
@@ -1039,22 +749,7 @@ export function useFinderLogic({
     // Only allow rename in paths where file creation is allowed
     if (!canCreateFolder) return;
 
-    // Prevent renaming virtual files and special folders
-    if (
-      file.type?.includes("virtual") ||
-      file.path === "/Documents" ||
-      file.path === "/Desktop" ||
-      file.path === "/Downloads" ||
-      file.path === "/Images" ||
-      file.path === "/Books" ||
-      file.path === "/Applications" ||
-      file.path === "/Trash" ||
-      file.path === "/Music" ||
-      file.path === "/Videos" ||
-      file.path === "/Sites"
-    ) {
-      return;
-    }
+    if (!canChangeItem(file)) return;
 
     // Set rename value and open the dialog
     setRenameValue(file.name);
@@ -1066,9 +761,6 @@ export function useFinderLogic({
     e.stopPropagation();
     setContextMenuPos({ x: e.clientX, y: e.clientY });
     setContextMenuFile(file);
-    if (canShareViaAirDrop(file)) {
-      void fetchNearbyUsers();
-    }
     if (!selectedFiles.includes(file.path)) {
       handleFileSelect(file);
     }
@@ -1154,29 +846,17 @@ export function useFinderLogic({
     const desktopItems = getItemsInPath("/Desktop");
     let aliasExists = false;
 
-    // Determine if this is an app or a file/applet
+    // Determine if this is an app or a file
     if (file.path.startsWith("/Applications/") && file.appId) {
       // Check if alias already exists for this app
-      const existingShortcut = desktopItems.find(
+      aliasExists = desktopItems.some(
         (item) =>
           item.aliasType === "app" &&
           item.aliasTarget === file.appId &&
           item.status === "active"
       );
-      aliasExists = !!existingShortcut;
 
-      if (aliasExists && existingShortcut) {
-        // If this was a theme-conditional default (hiddenOnThemes), "fix" it by
-        // clearing the hidden themes so it shows on all themes going forward.
-        if (
-          existingShortcut.hiddenOnThemes &&
-          existingShortcut.hiddenOnThemes.length > 0
-        ) {
-          updateItemMetadata(existingShortcut.path, {
-            hiddenOnThemes: [],
-          });
-        }
-      } else {
+      if (!aliasExists) {
         // It's an application - create a new fixed alias
         createAlias(file.path, file.name, "app", file.appId);
       }
@@ -1190,132 +870,27 @@ export function useFinderLogic({
       );
 
       if (!aliasExists) {
-        // It's a file or applet
+        // It's a file
         createAlias(file.path, file.name, "file");
       }
     }
   };
 
-  const handleAddToDock = (file: FileItem) => {
-    if (file.path.startsWith("/Applications/") && file.appId) {
-      addDockItem({ type: "app", id: file.appId });
-    } else if (
-      !file.isDirectory &&
-      (file.path.endsWith(".app") || file.path.endsWith(".html"))
-    ) {
-      const fileName =
-        file.path
-          .split("/")
-          .pop()
-          ?.replace(/\.(app|html)$/i, "") || file.name;
-      addDockItem({
-        type: "file",
-        id: `file-${file.path}`,
-        path: file.path,
-        name: fileName,
-        icon: file.icon,
-      });
-    } else if (file.aliasType === "app" && file.aliasTarget) {
-      addDockItem({ type: "app", id: file.aliasTarget });
-    }
+  const getDockAppId = (file: FileItem): string | undefined => {
+    if (file.path.startsWith("/Applications/")) return file.appId;
+    return file.aliasType === "app" ? file.aliasTarget : undefined;
   };
 
-  const isDockable = (file: FileItem): boolean => {
-    if (file.path.startsWith("/Applications/") && file.appId) return true;
-    if (
-      !file.isDirectory &&
-      (file.path.endsWith(".app") || file.path.endsWith(".html"))
-    )
-      return true;
-    if (file.aliasType === "app" && file.aliasTarget) return true;
-    return false;
+  const handleAddToDock = (file: FileItem) => {
+    const id = getDockAppId(file);
+    if (id) addDockItem({ type: "app", id });
   };
+
+  const isDockable = (file: FileItem): boolean => !!getDockAppId(file);
 
   const isAlreadyInDock = (file: FileItem): boolean => {
-    if (file.path.startsWith("/Applications/") && file.appId) {
-      return hasDockItem(file.appId);
-    }
-    if (
-      !file.isDirectory &&
-      (file.path.endsWith(".app") || file.path.endsWith(".html"))
-    ) {
-      return hasDockItem(`file-${file.path}`);
-    }
-    if (file.aliasType === "app" && file.aliasTarget) {
-      return hasDockItem(file.aliasTarget);
-    }
-    return false;
-  };
-
-  // AirDrop state
-  const [isAirDropView, setIsAirDropView] = useState(false);
-  const isAuthenticated = useChatsStore((s) => s.isAuthenticated);
-  const chatUsername = useChatsStore((s) => s.username);
-  const nearbyUsers = useAirDropStore((s) => s.nearbyUsers);
-  const isDiscovering = useAirDropStore((s) => s.isDiscovering);
-  const fetchNearbyUsers = useAirDropStore((s) => s.fetchNearbyUsers);
-  const sendFileToUser = useAirDropStore((s) => s.sendFile);
-
-  const navigateToAirDrop = useCallback(() => {
-    setIsAirDropView(true);
-  }, []);
-
-  const navigateAwayFromAirDrop = useCallback(() => {
-    setIsAirDropView(false);
-  }, []);
-
-  const canShareViaAirDrop = (file: FileItem): boolean => {
-    if (file.isDirectory) return false;
-    if (file.path.startsWith("/Applications")) return false;
-    if (!isAuthenticated || !chatUsername) return false;
-    return true;
-  };
-
-  const handleShareViaAirDrop = useCallback(() => {
-    navigateToAirDrop();
-  }, [navigateToAirDrop]);
-
-  const availableAirDropUsers = useMemo(() => {
-    if (!chatUsername) {
-      return nearbyUsers;
-    }
-
-    return [chatUsername, ...nearbyUsers.filter((user) => user !== chatUsername)];
-  }, [nearbyUsers, chatUsername]);
-
-  const getAirDropMenuItems = (file: FileItem): MenuItem[] => {
-    const recipientItems: MenuItem[] =
-      availableAirDropUsers.length > 0
-        ? availableAirDropUsers.map((recipient) => ({
-            type: "item" as const,
-            label: `@${recipient}`,
-            onSelect: () =>
-              void handleAirDropSendFile(
-                recipient,
-                file.name,
-                file.path,
-                getFileType(file, t)
-              ),
-          }))
-        : [
-            {
-              type: "item",
-              label: isDiscovering
-                ? t("apps.finder.contextMenu.searchingForAirDropUsers")
-                : t("apps.finder.contextMenu.noAirDropUsersAvailable"),
-              disabled: true,
-            },
-          ];
-
-    return [
-      ...recipientItems,
-      { type: "separator" },
-      {
-        type: "item",
-        label: t("apps.finder.contextMenu.openAirDrop"),
-        onSelect: handleShareViaAirDrop,
-      },
-    ];
+    const id = getDockAppId(file);
+    return !!id && hasDockItem(id);
   };
 
   const fileMenuItems = (file: FileItem): MenuItem[] => {
@@ -1326,13 +901,6 @@ export function useFinderLogic({
         type: "item",
         label: t("apps.finder.contextMenu.open"),
         onSelect: () => handleFileOpen(file),
-      },
-      { type: "separator" },
-      {
-        type: "submenu",
-        label: t("apps.finder.contextMenu.shareViaAirDrop"),
-        items: getAirDropMenuItems(file),
-        disabled: !canShareViaAirDrop(file),
       },
       { type: "separator" },
       {
@@ -1355,11 +923,13 @@ export function useFinderLogic({
         type: "item",
         label: t("apps.finder.contextMenu.rename"),
         onSelect: handleRename,
+        disabled: !canChangeItem(file),
       },
       {
         type: "item",
         label: t("apps.finder.contextMenu.duplicate"),
         onSelect: handleDuplicate,
+        disabled: file.isDirectory || !canChangeItem(file),
       },
       isTrashedItem
         ? {
@@ -1371,67 +941,12 @@ export function useFinderLogic({
             type: "item",
             label: t("apps.finder.contextMenu.moveToTrash"),
             onSelect: () => trackedMoveToTrash(file),
-            disabled:
-              file.path.startsWith("/Trash") ||
-              file.path === "/Documents" ||
-              file.path === "/Images" ||
-              file.path === "/Books" ||
-              file.path === "/Applications",
+            disabled: !canChangeItem(file),
           },
     ];
   };
 
   const [showSidebar, setShowSidebar] = useState(() => window.innerWidth >= 500);
-
-  const handleAirDropSendFile = useCallback(
-    async (
-      recipient: string,
-      fileName: string,
-      filePath: string,
-      fileType: string
-    ) => {
-      const fileMetadata = getFileItem(filePath);
-      if (!fileMetadata) {
-        toast.error(t("apps.finder.airdrop.fileNotFound"));
-        return;
-      }
-
-      let content: string = "";
-      if (fileMetadata.uuid) {
-        const storeName = filePath.startsWith("/Documents")
-          ? STORES.DOCUMENTS
-          : filePath.startsWith("/Images")
-            ? STORES.IMAGES
-            : filePath.startsWith("/Applets")
-              ? STORES.APPLETS
-              : null;
-        if (storeName) {
-          const doc = await dbOperations.get<DocumentContent>(
-            storeName,
-            fileMetadata.uuid
-          );
-          if (doc?.content) {
-            if (typeof doc.content === "string") {
-              content = doc.content;
-            } else if (doc.content instanceof Blob) {
-              const buf = await doc.content.arrayBuffer();
-              content = btoa(
-                String.fromCharCode(...new Uint8Array(buf))
-              );
-            }
-          }
-        }
-      }
-
-      if (!content) {
-        toast.error(t("apps.finder.airdrop.noContent"));
-        return;
-      }
-
-      await sendFileToUser(recipient, fileName, content, fileType);
-    },
-    [getFileItem, sendFileToUser, t]
-  );
 
   const sidebarItems = useMemo(() => {
     const visibleRootFolders = rootFolders.filter(
@@ -1452,33 +967,21 @@ export function useFinderLogic({
         path: f.path,
         icon: f.icon,
         divider: false,
-        isAirDrop: false,
       }));
     return [
-      { name: t("apps.finder.window.macintoshHd"), path: "/", icon: "/icons/default/disk.png", divider: false, isAirDrop: false },
-      {
-        name: t("apps.finder.airdrop.title"),
-        path: "__airdrop__",
-        icon: "/icons/default/airdrop.png",
-        divider: true,
-        isAirDrop: true,
-      },
+      { name: t("apps.finder.window.macintoshHd"), path: "/", icon: "/icons/default/disk.png", divider: true },
       ...places,
     ];
   }, [rootFolders, t]);
 
   const activeSidebarPath = useMemo(() => {
-    if (isAirDropView) return "__airdrop__";
     if (currentPath === "/") return "/";
     const firstSegment = currentPath.split("/").filter(Boolean)[0];
     return "/" + firstSegment;
-  }, [currentPath, isAirDropView]);
+  }, [currentPath]);
 
   // Computed window title
   const windowTitle = useMemo(() => {
-    if (isAirDropView) {
-      return t("apps.finder.airdrop.title");
-    }
     if (currentPath === "/") {
       return t("apps.finder.window.macintoshHd");
     }
@@ -1498,17 +1001,16 @@ export function useFinderLogic({
         t("apps.finder.window.finder")
       );
     }
-  }, [currentPath, isAirDropView, t]);
+  }, [currentPath, t]);
 
   // Drag handlers
   const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
-    // Only handle external file drags, not internal file moves
-    if (e.dataTransfer.types.includes("Files") && e.dataTransfer.files.length > 0) {
+    // Only external drags, not moves inside Finder. Browsers list the files
+    // themselves on drop only.
+    if (e.dataTransfer.types.includes("Files")) {
       e.preventDefault();
       e.stopPropagation();
-      if (!isDraggingOver && currentPath === "/Documents") {
-        setIsDraggingOver(true);
-      }
+      setIsDraggingOver(true);
     }
   };
 
@@ -1531,65 +1033,10 @@ export function useFinderLogic({
     setIsDraggingOver(false);
   };
 
-  // Handler for dropping on parent folder button
-  const handleParentButtonDrop = (e: DragEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    e.currentTarget.classList.remove("bg-black", "text-white");
-
-    // Parse the dragged file data
-    try {
-      const jsonData = e.dataTransfer.getData("application/json");
-      if (jsonData) {
-        const { path, name } = JSON.parse(jsonData);
-        const sourceItem = getFileItem(path);
-
-        if (sourceItem && currentPath !== "/") {
-          // Get parent path
-          const parentPath = getParentPath(currentPath);
-          console.log(`Moving file from ${path} to ${parentPath}/${name}`);
-          moveFile(sourceItem, parentPath);
-        }
-      }
-    } catch (err) {
-      console.error("Error handling drop on parent folder button:", err);
-    }
-  };
-
-  const handleParentButtonDragOver = (e: DragEvent<HTMLButtonElement>) => {
-    // Only allow dropping if not at root and if file creation is allowed in parent directory
-    if (currentPath !== "/" && canCreateFolder) {
-      e.preventDefault();
-      e.stopPropagation();
-      e.currentTarget.classList.add("bg-black", "text-white");
-    }
-  };
-
-  const handleParentButtonDragLeave = (e: DragEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    e.currentTarget.classList.remove("bg-black", "text-white");
-  };
-
-  // Path input handlers
-  const handlePathInputChange = (e: ChangeEvent<HTMLInputElement>) => {
-    navigateToPath(e.target.value);
-  };
-
-  const handlePathInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      navigateToPath((e.target as HTMLInputElement).value);
-    }
-  };
-
   return {
     // Translations
     t,
     // State
-    isHelpDialogOpen,
-    setIsHelpDialogOpen,
-    isAboutDialogOpen,
-    setIsAboutDialogOpen,
     isEmptyTrashDialogOpen,
     setIsEmptyTrashDialogOpen,
     isRenameDialogOpen,
@@ -1607,7 +1054,6 @@ export function useFinderLogic({
     contextMenuFile,
 
     // Refs
-    pathInputRef,
     fileInputRef,
 
     // File system state
@@ -1685,9 +1131,6 @@ export function useFinderLogic({
     canCreateFolder,
     rootFolders,
     windowTitle,
-    isWindowsTheme,
-    isMacOSTheme,
-    currentTheme,
 
     // Sidebar
     showSidebar,
@@ -1700,26 +1143,12 @@ export function useFinderLogic({
     handleDragLeave,
     handleDragEnd,
     handleMouseLeave,
-    handleParentButtonDrop,
-    handleParentButtonDragOver,
-    handleParentButtonDragLeave,
-
-    // Path input handlers
-    handlePathInputChange,
-    handlePathInputKeyDown,
 
     // Help items
     translatedHelpItems,
 
     // Helper functions
     getFileType: (file: FileItem) => getFileType(file, t),
-    getDisplayPath,
-
-    // AirDrop
-    isAirDropView,
-    navigateToAirDrop,
-    navigateAwayFromAirDrop,
-    handleAirDropSendFile,
 
     // Props passed through
     isWindowOpen,

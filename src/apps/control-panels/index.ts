@@ -3,27 +3,12 @@ export const helpItems = [
     icon: "🎨",
     title: "Appearance",
     description:
-      "Pick wallpapers, patterns, or live shader effects to personalize your desktop",
-  },
-  {
-    icon: "🌌",
-    title: "Shader Effects",
-    description: "Switch on CRT, Galaxy, or Aurora overlays for that classic CRT vibe",
+      "Pick wallpapers and patterns to personalize your desktop",
   },
   {
     icon: "🔊",
     title: "Sounds",
-    description: "Toggle UI clicks, typing synth, and Terminal/IE sound effects",
-  },
-  {
-    icon: "🤖",
-    title: "AI Model",
-    description: "Pick which AI model powers Chats and the Terminal Ryo assistant",
-  },
-  {
-    icon: "☁️",
-    title: "Cloud Sync",
-    description: "Configure auto-sync and manual cloud backups for contacts, calendar, and more",
+    description: "Toggle interface sounds and set the master and UI volume",
   },
   {
     icon: "📦",
@@ -39,6 +24,6 @@ export const appMetadata = {
     name: "Ryo Lu",
     url: "https://ryo.lu",
   },
-  github: "https://github.com/ryokun6/ryos",
+  github: "https://github.com/ericvalcik/oskido",
   icon: "/icons/control-panels/appearance-manager/app.png",
 };

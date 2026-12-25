@@ -1,6 +1,5 @@
 import * as React from "react";
 import { MagnifyingGlass, XCircle } from "@phosphor-icons/react";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { cn } from "@/lib/utils";
 
 interface OsPillInputPadding {
@@ -11,7 +10,6 @@ interface OsPillInputPadding {
 }
 
 function osPillInputClasses(
-  isMacOSTheme: boolean,
   { withSearchIcon = false, withClearButton = false }: OsPillInputPadding = {},
   inputClassName?: string,
 ) {
@@ -20,9 +18,7 @@ function osPillInputClasses(
 
   return cn(
     "w-full outline-none min-w-0",
-    isMacOSTheme
-      ? `rounded-full border border-black/40 bg-white ${pl} ${pr} py-[3px] text-[11px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.3),inset_0_0_1px_rgba(0,0,0,0.15),0_1px_0_rgba(255,255,255,0.45)] font-geneva-12`
-      : `rounded-full border border-black/20 bg-white ${pl} ${pr} py-1 text-[11px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)]`,
+    `rounded-full border border-black/40 bg-white ${pl} ${pr} py-[3px] text-[11px] shadow-[inset_0_1px_2px_rgba(0,0,0,0.3),inset_0_0_1px_rgba(0,0,0,0.15),0_1px_0_rgba(255,255,255,0.45)] font-geneva-12`,
     inputClassName,
   );
 }
@@ -72,7 +68,6 @@ export function SearchInput({
   showSearchIcon = true,
   showClear = true,
 }: SearchInputProps) {
-  const { isMacOSTheme } = useThemeFlags();
   const canClear = showClear && value.length > 0 && !disabled;
 
   return (
@@ -84,10 +79,7 @@ export function SearchInput({
         <MagnifyingGlass
           size={13}
           weight="bold"
-          className={cn(
-            "pointer-events-none absolute left-2 top-1/2 z-10 -translate-y-1/2 os-search-icon",
-            isMacOSTheme ? "text-black/45" : "text-black/35",
-          )}
+          className="pointer-events-none absolute left-2 top-1/2 z-10 -translate-y-1/2 os-search-icon text-black/45"
         />
       ) : null}
       <input
@@ -106,7 +98,6 @@ export function SearchInput({
         disabled={disabled}
         data-os-search-input="true"
         className={osPillInputClasses(
-          isMacOSTheme,
           {
             withSearchIcon: showSearchIcon,
             withClearButton: canClear,
@@ -121,12 +112,7 @@ export function SearchInput({
           onClick={() => onChange("")}
           aria-label={clearAriaLabel}
           title={clearAriaLabel}
-          className={cn(
-            "absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center justify-center os-search-clear",
-            isMacOSTheme
-              ? "text-black/40 hover:text-black/60"
-              : "text-black/35 hover:text-black/55"
-          )}
+          className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center justify-center os-search-clear text-black/40 hover:text-black/60"
         >
           <XCircle size={14} weight="fill" />
         </button>

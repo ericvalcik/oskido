@@ -5,7 +5,7 @@ export const appMetadata = {
     name: "Ryo Lu",
     url: "https://ryo.lu",
   },
-  github: "https://github.com/ryokun6/ryos",
+  github: "https://github.com/ericvalcik/oskido",
   icon: "/icons/mac.png",
 };
 
@@ -29,16 +29,10 @@ export const helpItems = [
       "Sidebar pins jump to Documents, Applications, Images, and Trash",
   },
   {
-    icon: "📡",
-    title: "AirDrop Sharing",
-    description:
-      "Right-click any file to AirDrop it to nearby ryOS users instantly",
-  },
-  {
     icon: "📥",
-    title: "Drop to Import",
+    title: "Import Files",
     description:
-      "Drop .app, .gz, or .html files anywhere to install them into Applets",
+      "Import images and text files from your computer",
   },
   {
     icon: "🗑️",

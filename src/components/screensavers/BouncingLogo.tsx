@@ -149,18 +149,18 @@ export function BouncingLogo() {
           className="w-full h-full"
           style={{ color: COLORS[colorIndex] }}
         >
-          {/* ryOS logo */}
+          {/* Product name */}
           <text
             x="50%"
             y="50%"
             dominantBaseline="middle"
             textAnchor="middle"
             fill="currentColor"
-            fontSize="36"
+            fontSize="32"
             fontFamily="system-ui, -apple-system, sans-serif"
             fontWeight="bold"
           >
-            ryOS
+            oskido
           </text>
         </svg>
       </div>

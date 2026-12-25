@@ -1,7 +1,5 @@
-import type { OsMacChrome, OsThemeId } from "./types";
-
 /**
- * Accent color support for the two classic Mac chromes (Aqua + System 7).
+ * Accent color support for the Aqua chrome.
  *
  * The accent drives the active selection color/gradient used across menus,
  * dropdowns, buttons, sidebar selected items, switches, focus rings, etc. It is
@@ -9,16 +7,14 @@ import type { OsMacChrome, OsThemeId } from "./types";
  * any surface that reads `--os-color-selection-*` (or the derived accent vars
  * below) follows the user's choice automatically.
  *
- * `"default"` is a sentinel that means "use the theme's classic look" — when it
- * is active we set NO inline overrides so the stylesheet defaults (Aqua blue /
- * System 7 black, including their dark-mode + brushed-metal variants) stay the
- * single source of truth.
+ * `"default"` is a sentinel that means "use the classic Aqua blue" — when it is
+ * active we set NO inline overrides so the stylesheet defaults (including their
+ * dark-mode + brushed-metal variants) stay the single source of truth.
  */
 export type AccentId =
   | "default"
   | "wallpaper"
   | "graphite"
-  | "blue"
   | "purple"
   | "pink"
   | "red"
@@ -35,14 +31,12 @@ export type AccentId =
 type StaticAccentId = Exclude<AccentId, "default" | "wallpaper">;
 
 /**
- * Implicit accent for themes that have never had one chosen. We default to
- * `"wallpaper"` so a fresh install picks up a color sampled from the desktop;
- * the `"default"` option (labelled "System" in the UI) remains an explicit
- * choice that restores the theme's classic selection color.
+ * Implicit accent until one is chosen. We default to `"wallpaper"` so a fresh
+ * install picks up a color sampled from the desktop; the `"default"` option
+ * (labelled "System" in the UI) remains an explicit choice that restores the
+ * classic selection color.
  */
 export const DEFAULT_ACCENT: AccentId = "wallpaper";
-
-export type AccentChrome = OsMacChrome; // "aqua" | "system7"
 
 interface RGB {
   r: number;
@@ -55,7 +49,6 @@ const ACCENT_BASE: Record<StaticAccentId, string> = {
   // Cool blue-leaning gray — still clearly gray, but with a subtle blue tint
   // (blue channel sits above red/green) so it reads as macOS "graphite".
   graphite: "#888d99",
-  blue: "#2765ca",
   purple: "#8344c4",
   pink: "#e0539b",
   red: "#d23b30",
@@ -65,11 +58,8 @@ const ACCENT_BASE: Record<StaticAccentId, string> = {
   teal: "#159aa8",
 };
 
-/** Classic per-chrome default swatch (what `"default"` looks like). */
-const DEFAULT_SWATCH: Record<AccentChrome, string> = {
-  aqua: "#2765ca",
-  system7: "#000000",
-};
+/** Classic Aqua blue (what `"default"` looks like). */
+const DEFAULT_SWATCH = "#2765ca";
 
 /**
  * Placeholder swatch for the "wallpaper" accent before a color has been sampled
@@ -79,8 +69,8 @@ const DEFAULT_SWATCH: Record<AccentChrome, string> = {
 const WALLPAPER_SWATCH_PLACEHOLDER =
   "conic-gradient(from 0deg, #e0539b, #e07b1a, #e8b500, #3a9a45, #159aa8, #2765ca, #8344c4, #e0539b)";
 
-/** Ordered accent options shown in the picker, per chrome. */
-const AQUA_ORDER: AccentId[] = [
+/** Ordered accent options shown in the picker. */
+const ACCENT_ORDER: AccentId[] = [
   "default",
   "wallpaper",
   "graphite",
@@ -93,56 +83,29 @@ const AQUA_ORDER: AccentId[] = [
   "teal",
 ];
 
-const SYSTEM7_ORDER: AccentId[] = [
-  "default",
-  "wallpaper",
-  "graphite",
-  "blue",
-  "purple",
-  "pink",
-  "red",
-  "orange",
-  "green",
-  "teal",
-];
-
-export interface AccentOption {
+interface AccentOption {
   id: AccentId;
   /** Solid color for the picker swatch. */
   swatch: string;
 }
 
 export function getAccentOptions(
-  chrome: AccentChrome,
   /** Live sampled wallpaper color, used as the "wallpaper" option's swatch. */
   wallpaperColor?: string | null
 ): AccentOption[] {
-  const order = chrome === "aqua" ? AQUA_ORDER : SYSTEM7_ORDER;
-  return order.map((id) => ({
+  return ACCENT_ORDER.map((id) => ({
     id,
     swatch:
       id === "default"
-        ? DEFAULT_SWATCH[chrome]
+        ? DEFAULT_SWATCH
         : id === "wallpaper"
           ? wallpaperColor || WALLPAPER_SWATCH_PLACEHOLDER
           : ACCENT_BASE[id],
   }));
 }
 
-export function isValidAccent(
-  chrome: AccentChrome,
-  id: string | null | undefined
-): id is AccentId {
-  if (!id) return false;
-  const order = chrome === "aqua" ? AQUA_ORDER : SYSTEM7_ORDER;
-  return (order as string[]).includes(id);
-}
-
-/** Resolve the chrome (Aqua / System 7) that supports an accent for a theme. */
-export function getAccentChrome(theme: OsThemeId): AccentChrome | null {
-  if (theme === "macosx") return "aqua";
-  if (theme === "system7") return "system7";
-  return null;
+export function isValidAccent(id: unknown): id is AccentId {
+  return typeof id === "string" && (ACCENT_ORDER as string[]).includes(id);
 }
 
 // ---------------------------------------------------------------------------
@@ -243,12 +206,6 @@ function linkColor(base: RGB, isDark: boolean): string {
   return rgb(c);
 }
 
-/** Stock assistant bubble fills — hue is swapped; S/L stay on these profiles. */
-const ASSISTANT_BUBBLE_REF = {
-  aqua: { light: "#bfdbfe", dark: "#353a42" },
-  system7: { light: "#dbeafe", dark: "#dbeafe" },
-} as const;
-
 function rgbToHsl({ r, g, b }: RGB): { h: number; s: number; l: number } {
   const rn = r / 255;
   const gn = g / 255;
@@ -292,22 +249,6 @@ function hslToRgb(h: number, s: number, l: number): RGB {
     g: clamp(hue2rgb(p, q, hn) * 255),
     b: clamp(hue2rgb(p, q, hn - 1 / 3) * 255),
   };
-}
-
-/** Same pastel/graphite bubble profile as `bg-blue-100`; only the hue shifts. */
-function assistantBubbleBg(
-  base: RGB,
-  chrome: AccentChrome,
-  isDark: boolean
-): string {
-  const refHex =
-    isDark && chrome === "aqua"
-      ? ASSISTANT_BUBBLE_REF.aqua.dark
-      : ASSISTANT_BUBBLE_REF[chrome].light;
-  const ref = rgbToHsl(parseHex(refHex));
-  const { hue, sat: accentSat } = hueSat(base);
-  const sat = accentSat < 0.12 ? Math.min(ref.s, 0.08) : ref.s;
-  return rgb(hslToRgb(hue, sat, ref.l));
 }
 
 /** HSL hue (0..360) + saturation (0..1) for a color. */
@@ -379,7 +320,6 @@ function bootAppleFilter(base: RGB): string {
  * stylesheet's classic look intact).
  */
 export function getAccentCssVars(
-  chrome: AccentChrome,
   accent: AccentId,
   isDark: boolean,
   /**
@@ -401,24 +341,9 @@ export function getAccentCssVars(
   }
   const text = readableText(base);
 
-  const assistantBubbleBgColor = assistantBubbleBg(base, chrome, isDark);
   const link = linkColor(base, isDark);
 
-  if (chrome === "system7") {
-    // System 7 selections are flat fills — no gradients.
-    return {
-      "--os-accent-color": rgb(base),
-      "--os-color-selection-bg": rgb(base),
-      "--os-color-selection-text": text,
-      "--os-color-input-focus-border": rgb(base),
-      "--os-color-switch-track-checked": rgb(base),
-      "--os-accent-assistant-bubble-bg": assistantBubbleBgColor,
-      "--os-color-link": link,
-      "--os-accent-selection-text-shadow": selectionTextShadow(base),
-    };
-  }
-
-  // Aqua: translucent solid selection + a glossy gradient for list/brushed-metal
+  // Translucent solid selection + a glossy gradient for list/brushed-metal
   // surfaces, focus rings, and the pulsing primary button.
   const selectionAlpha = isDark ? 0.85 : 0.88;
 
@@ -491,8 +416,8 @@ export function getAccentCssVars(
     "--os-color-input-focus-border": rgba(base, 0.6),
     "--os-color-input-focus-ring": rgba(base, 0.25),
     "--os-color-switch-track-checked": rgb(base),
-    // Glossy vertical gradient used by brushed-metal lists, Finder list rows,
-    // and TV drawer rows (consumed via `var(--os-accent-list-gradient, …)`).
+    // Glossy vertical gradient used by brushed-metal lists and Finder list
+    // rows (consumed via `var(--os-accent-list-gradient, …)`).
     "--os-accent-list-gradient": `linear-gradient(180deg, ${rgb(
       gradientTop
     )} 0%, ${rgb(gradientMid)} 50%, ${rgb(gradientBottom)} 100%)`,
@@ -520,8 +445,6 @@ export function getAccentCssVars(
     // Boot screen overlay + logo (consumed via `var(--os-accent-boot-*, …)`).
     "--os-accent-boot-bg": bootScreenBg(base),
     "--os-accent-boot-apple-filter": bootAppleFilter(base),
-    // Chats assistant / Ryo AI bubble hue (`.chat-bubble.bg-blue-100`).
-    "--os-accent-assistant-bubble-bg": assistantBubbleBgColor,
     "--os-color-link": link,
     "--os-accent-selection-text-shadow": selectionTextShadow(base),
   };
@@ -552,7 +475,6 @@ export const ACCENT_CSS_VAR_NAMES = [
   "--os-accent-apple-filter",
   "--os-accent-boot-bg",
   "--os-accent-boot-apple-filter",
-  "--os-accent-assistant-bubble-bg",
   "--os-color-link",
   "--os-accent-selection-text-shadow",
 ] as const;

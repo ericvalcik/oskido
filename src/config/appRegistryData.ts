@@ -6,38 +6,17 @@
 
 export const appIds = [
   "finder",
-  "soundboard",
-  "internet-explorer",
-  "chats",
-  "textedit",
-  "paint",
-  "photo-booth",
-  "minesweeper",
-  "videos",
-  "tv",
-  "ipod",
-  "karaoke",
-  "synth",
-  "terminal",
-  "applet-viewer",
   "control-panels",
-  "admin",
-  "stickies",
-  "infinite-mac",
-  "pc",
-  "winamp",
-  "calendar",
-  "contacts",
-  "dashboard",
-  "maps",
-  "books",
+  "image-viewer",
 ] as const;
 
 export type AppId = (typeof appIds)[number];
 
+/** Apps that can have several windows open at once. */
+export const MULTI_WINDOW_APP_IDS: readonly AppId[] = ["finder", "image-viewer"];
+
 /** Persisted / bookmarked IDs that were renamed in the registry */
-export const LEGACY_APP_ID_ALIASES: Record<string, AppId> = {
-  "infinite-pc": "pc",
+const LEGACY_APP_ID_ALIASES: Record<string, AppId> = {
 };
 
 const APP_ID_SET = new Set<string>(appIds);
@@ -48,7 +27,7 @@ export function resolveAppId(id: string): AppId | undefined {
 }
 
 /** Minimal app data for stores that don't need full registry */
-export interface AppBasicInfo {
+interface AppBasicInfo {
   id: AppId;
   name: string;
 }
@@ -56,31 +35,8 @@ export interface AppBasicInfo {
 /** App ID to name mapping - matches appRegistry names exactly */
 export const appNames: Record<AppId, string> = {
   "finder": "Finder",
-  "soundboard": "Soundboard",
-  "internet-explorer": "Internet Explorer",
-  "chats": "Chats",
-  "textedit": "TextEdit",
-  "paint": "Paint",
-  "photo-booth": "Photo Booth",
-  "minesweeper": "Minesweeper",
-  "videos": "Videos",
-  "tv": "TV",
-  "ipod": "iPod",
-  "karaoke": "Karaoke",
-  "synth": "Synth",
-  "terminal": "Terminal",
-  "applet-viewer": "Applet Store",
   "control-panels": "Control Panels",
-  "admin": "Admin",
-  "stickies": "Stickies",
-  "infinite-mac": "Infinite Mac",
-  pc: "Virtual PC",
-  "winamp": "Winamp",
-  "calendar": "Calendar",
-  "contacts": "Contacts",
-  "dashboard": "Dashboard",
-  "maps": "Maps",
-  "books": "Books",
+  "image-viewer": "Image Viewer",
 };
 
 /** Get list of apps with basic info for stores */

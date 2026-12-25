@@ -22,7 +22,7 @@ import {
   MENUBAR_TRIGGER_CLASS,
 } from "./menubarStyles";
 
-export interface MenuRadioOptionDescriptor {
+interface MenuRadioOptionDescriptor {
   label: ReactNode;
   value: string;
   disabled?: boolean;
@@ -30,7 +30,7 @@ export interface MenuRadioOptionDescriptor {
   className?: string;
 }
 
-export type MenuItemDescriptor =
+type MenuItemDescriptor =
   | {
       type: "action";
       label: ReactNode;
@@ -70,7 +70,7 @@ export type MenuItemDescriptor =
       contentClassName?: string;
     };
 
-export type MenuDescriptor = {
+type MenuDescriptor = {
   label: ReactNode;
   items: MenuItemDescriptor[];
 };
@@ -149,8 +149,8 @@ function renderItems(items: MenuItemDescriptor[]) {
 
 /**
  * Declarative renderer for app menubars. Each descriptor becomes a Radix
- * MenubarMenu styled with the shared `menubarStyles` constants so all OS
- * themes render identically to the hand-written JSX it replaces.
+ * MenubarMenu styled with the shared `menubarStyles` constants so it
+ * renders identically to the hand-written JSX it replaces.
  *
  * Supports actions (with shortcuts), separators, checkboxes, radio groups,
  * and nested submenus; labels accept ReactNode and items accept extra

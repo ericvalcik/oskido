@@ -11,16 +11,10 @@ import {
   MenubarSubContent,
 } from "@/components/ui/menubar";
 import { AboutFinderDialog } from "@/components/dialogs/AboutFinderDialog";
-import { LoginDialog } from "@/components/dialogs/LoginDialog";
-import { LogoutDialog } from "@/components/dialogs/LogoutDialog";
 import { AppId, appRegistry } from "@/config/appRegistry";
 import { useLaunchApp } from "@/hooks/useLaunchApp";
 import { useRyosFullscreen } from "@/hooks/useRyosFullscreen";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { useAppStore, RecentDocument } from "@/stores/useAppStore";
-import { useAuth } from "@/hooks/useAuth";
-import { isDesktop } from "@/utils/platform";
-import { cn } from "@/lib/utils";
 import { ThemedIcon } from "@/components/shared/ThemedIcon";
 import { getTranslatedAppName } from "@/utils/i18n";
 
@@ -57,7 +51,7 @@ const getDocumentIconPath = (doc: RecentDocument): string => {
   
   // Music files
   if (/\.(mp3|wav|m4a|ogg|flac|aac)$/.test(name)) {
-    return "music.png";
+    return "sounds.png";
   }
   
   // Video files
@@ -72,7 +66,6 @@ export function AppleMenu() {
   const { t } = useTranslation();
   const [aboutFinderOpen, setAboutFinderOpen] = useState(false);
   const launchApp = useLaunchApp();
-  const { isMacOSTheme } = useThemeFlags();
   const { isFullscreen, supported: fullscreenSupported, toggle: toggleFullscreen } =
     useRyosFullscreen();
 
@@ -80,42 +73,6 @@ export function AppleMenu() {
   const recentApps = useAppStore((state) => state.recentApps);
   const recentDocuments = useAppStore((state) => state.recentDocuments);
 
-  // Auth state and handlers from useAuth
-  const {
-    username,
-    isAuthenticated,
-    hasPassword,
-    // Username/signup dialog
-    promptSetUsername,
-    isUsernameDialogOpen,
-    setIsUsernameDialogOpen,
-    newUsername,
-    setNewUsername,
-    newPassword,
-    setNewPassword,
-    isSettingUsername,
-    usernameError,
-    submitUsernameDialog,
-    // Token/login verification dialog
-    promptVerifyToken,
-    isVerifyDialogOpen,
-    setVerifyDialogOpen,
-    verifyPasswordInput,
-    setVerifyPasswordInput,
-    verifyUsernameInput,
-    setVerifyUsernameInput,
-    isVerifyingToken,
-    verifyError,
-    handleVerifyTokenSubmit,
-    // Logout
-    logout,
-    confirmLogout,
-    isLogoutConfirmDialogOpen,
-    setIsLogoutConfirmDialogOpen,
-  } = useAuth();
-
-  const isLoggedIn = !!(username && isAuthenticated);
-  const isDesktopApp = isDesktop();
 
   const handleAppClick = (appId: string) => {
     launchApp(appId as AppId);
@@ -127,10 +84,6 @@ export function AppleMenu() {
 
   const handleSystemPreferences = () => {
     launchApp("control-panels" as AppId);
-  };
-
-  const handleAppletStore = () => {
-    launchApp("applet-viewer" as AppId, { initialData: { path: "", content: "" } });
   };
 
   const handleMoreApps = () => {
@@ -150,20 +103,13 @@ export function AppleMenu() {
     <>
       <MenubarMenu>
         <MenubarTrigger
-          className={cn(
-            "border-none focus-visible:ring-0 flex items-center justify-center",
-            isMacOSTheme ? "px-1" : "px-3"
-          )}
+          className="border-none focus-visible:ring-0 flex items-center justify-center px-1"
         >
-          {isMacOSTheme ? (
-            <ThemedIcon
-              name="apple.png"
-              alt="Apple Menu"
-              style={{ width: 30, height: 30 }}
-            />
-          ) : (
-            "\uf8ff" // 
-          )}
+          <ThemedIcon
+            name="apple.png"
+            alt="Apple Menu"
+            style={{ width: 30, height: 30 }}
+          />
         </MenubarTrigger>
         <MenubarContent align="start" sideOffset={1} className="px-0">
           {/* About This Computer */}
@@ -174,18 +120,6 @@ export function AppleMenu() {
             {t("common.appleMenu.aboutThisComputer")}
           </MenubarItem>
 
-          {/* Native desktop shell auto-update (Electron). Web has no shell to update. */}
-          {isDesktopApp && (
-            <MenubarItem
-              onClick={() => {
-                void window.ryosDesktop?.checkForUpdates();
-              }}
-              className="text-md h-6 px-3"
-            >
-              {t("common.appleMenu.softwareUpdate")}
-            </MenubarItem>
-          )}
-
           <MenubarSeparator className="h-[2px] bg-black my-1" />
 
           {/* System Preferences / Control Panels */}
@@ -193,15 +127,7 @@ export function AppleMenu() {
             onClick={handleSystemPreferences}
             className="text-md h-6 px-3"
           >
-            {isMacOSTheme ? t("common.appleMenu.systemPreferences") : t("common.appleMenu.controlPanels")}
-          </MenubarItem>
-
-          {/* Applet Store */}
-          <MenubarItem
-            onClick={handleAppletStore}
-            className="text-md h-6 px-3"
-          >
-            {t("common.appleMenu.appletStore")}
+            {t("common.appleMenu.systemPreferences")}
           </MenubarItem>
 
           <MenubarSeparator className="h-[2px] bg-black my-1" />
@@ -307,30 +233,6 @@ export function AppleMenu() {
                 : t("common.appleMenu.enterFullScreen")}
             </MenubarItem>
           )}
-
-          <MenubarSeparator className="h-[2px] bg-black my-1" />
-
-          {/* Account section */}
-          {isLoggedIn ? (
-            <MenubarItem onClick={logout} className="text-md h-6 px-3">
-              {t("common.appleMenu.logOut", { username })}
-            </MenubarItem>
-          ) : (
-            <>
-              <MenubarItem
-                onClick={promptSetUsername}
-                className="text-md h-6 px-3"
-              >
-                {t("common.appleMenu.createAccount")}
-              </MenubarItem>
-              <MenubarItem
-                onClick={promptVerifyToken}
-                className="text-md h-6 px-3"
-              >
-                {t("common.appleMenu.login")}
-              </MenubarItem>
-            </>
-          )}
         </MenubarContent>
       </MenubarMenu>
 
@@ -338,70 +240,6 @@ export function AppleMenu() {
       <AboutFinderDialog
         isOpen={aboutFinderOpen}
         onOpenChange={setAboutFinderOpen}
-      />
-
-      {/* Sign Up Dialog */}
-      <LoginDialog
-        initialTab="signup"
-        isOpen={isUsernameDialogOpen}
-        onOpenChange={setIsUsernameDialogOpen}
-        /* Login props */
-        usernameInput={verifyUsernameInput}
-        onUsernameInputChange={setVerifyUsernameInput}
-        passwordInput={verifyPasswordInput}
-        onPasswordInputChange={setVerifyPasswordInput}
-        onLoginSubmit={async () => {
-          await handleVerifyTokenSubmit(verifyPasswordInput, true);
-        }}
-        isLoginLoading={isVerifyingToken}
-        loginError={verifyError}
-        /* Sign-up props */
-        newUsername={newUsername}
-        onNewUsernameChange={setNewUsername}
-        newPassword={newPassword}
-        onNewPasswordChange={setNewPassword}
-        onSignUpSubmit={submitUsernameDialog}
-        isSignUpLoading={isSettingUsername}
-        signUpError={usernameError}
-      />
-
-      {/* Log In Dialog */}
-      <LoginDialog
-        isOpen={isVerifyDialogOpen}
-        onOpenChange={setVerifyDialogOpen}
-        /* Login props */
-        usernameInput={verifyUsernameInput}
-        onUsernameInputChange={setVerifyUsernameInput}
-        passwordInput={verifyPasswordInput}
-        onPasswordInputChange={setVerifyPasswordInput}
-        onLoginSubmit={async () => {
-          await handleVerifyTokenSubmit(verifyPasswordInput, true);
-        }}
-        isLoginLoading={isVerifyingToken}
-        loginError={verifyError}
-        /* Sign-up props */
-        newUsername={newUsername}
-        onNewUsernameChange={setNewUsername}
-        newPassword={newPassword}
-        onNewPasswordChange={setNewPassword}
-        onSignUpSubmit={async () => {
-          setVerifyDialogOpen(false);
-          promptSetUsername();
-        }}
-        isSignUpLoading={false}
-        signUpError={null}
-      />
-
-      {/* Logout Confirmation Dialog */}
-      <LogoutDialog
-        isOpen={isLogoutConfirmDialogOpen}
-        onOpenChange={setIsLogoutConfirmDialogOpen}
-        onConfirm={confirmLogout}
-        hasPassword={hasPassword}
-        onSetPassword={() => {
-          // For now, just close and prompt login to set password
-          setIsLogoutConfirmDialogOpen(false);
-        }}
       />
     </>
   );

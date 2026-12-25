@@ -1,9 +1,9 @@
-export const shakeTransition = {
+const shakeTransition = {
   duration: 0.4,
   ease: "easeInOut" as const,
 };
 
-export type DockIconOffset = { x: number; y: number };
+type DockIconOffset = { x: number; y: number };
 
 export function getInitialAnimation(params: {
   shouldAnimateRestore: boolean;

@@ -2,7 +2,7 @@ import type { AnyApp } from "@/apps/base/types";
 import type { AppId } from "@/config/appRegistry";
 import type { LaunchOriginRect } from "@/stores/useAppStore";
 
-export interface DesktopStyles {
+interface DesktopStyles {
   backgroundImage?: string;
   backgroundSize?: string;
   backgroundRepeat?: string;

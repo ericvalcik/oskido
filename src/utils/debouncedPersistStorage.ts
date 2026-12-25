@@ -6,9 +6,8 @@ import type { PersistStorage, StorageValue } from "zustand/middleware";
  *
  * `createJSONStorage(() => localStorage)` serializes the entire partialized
  * slice and writes it synchronously on EVERY persisted mutation. For large
- * slices (Files VFS, chat history, iPod library) that means multi-MB
- * `JSON.stringify` + sync disk writes on hot paths like appending a chat
- * message or renaming a file.
+ * slices like the file system that means a big `JSON.stringify` and a sync disk
+ * write on hot paths such as renaming a file.
  *
  * This adapter keeps localStorage as the authoritative storage (backup,
  * restore, and reset flows that read the raw keys keep working) but:

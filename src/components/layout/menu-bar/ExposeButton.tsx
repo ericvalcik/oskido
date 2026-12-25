@@ -1,14 +1,9 @@
 import { useTranslation } from "react-i18next";
 import { DotsThree } from "@phosphor-icons/react";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
 import { toggleExposeView } from "@/utils/appEventBus";
 
 export function ExposeButton() {
   const { t } = useTranslation();
-  const { isWindowsTheme } = useThemeFlags();
-
-  // Don't show on Windows themes (they have their own taskbar)
-  if (isWindowsTheme) return null;
 
   const handleClick = () => {
     toggleExposeView();

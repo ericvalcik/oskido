@@ -1,77 +1,39 @@
+import { debug } from "@/utils/debug";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { ensureIndexedDBInitialized, STORES, dbOperations } from "@/utils/indexedDB";
+import { STORES, dbOperations } from "@/utils/indexedDB";
 import { getNonFinderApps, AppId, getAppIconPath } from "@/config/appRegistry";
-import { useIsRyoAdmin } from "@/hooks/useIsRyoAdmin";
 import { useLaunchApp } from "@/hooks/useLaunchApp";
-import {
-  useInternetExplorerStore,
-  type Favorite,
-} from "@/stores/useInternetExplorerStore";
-import { useFilesStore, FileSystemItem, ensureFileContentLoaded } from "@/stores/useFilesStore";
-import { useTextEditStore } from "@/stores/useTextEditStore";
-import { useAppStore, type LaunchOriginRect } from "@/stores/useAppStore";
+import { useFilesStore, FileSystemItem } from "@/stores/useFilesStore";
+import type { LaunchOriginRect } from "@/stores/useAppStore";
 import { useFinderStore } from "@/stores/useFinderStore";
 import { useFilesStoreShallow } from "@/stores/useFilesStore";
-import { useIpodStoreShallow } from "@/stores/useIpodStore";
-import { useVideoStoreShallow } from "@/stores/useVideoStore";
-import { formatKugouImageUrl } from "@/utils/coverArt";
-import { listVirtualMusicOrVideosPath } from "@/services/vfs/virtualTrees";
-import { abortableFetch } from "@/utils/abortableFetch";
-import { getStoreForFile, type StoredContent } from "@/utils/indexedDBOperations";
 import {
-  emitCloudSyncDomainChange,
-  emitCloudSyncDomainChanges,
-} from "@/utils/cloudSyncEvents";
-import { useCloudSyncStore } from "@/stores/useCloudSyncStore";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
-import { FINDER_ANALYTICS, track } from "@/utils/analytics";
+  getStoreForFile,
+  isImageFile,
+  type StoredContent,
+} from "@/utils/indexedDBOperations";
+import { emptyTrash as deleteTrashedFiles } from "@/utils/emptyTrash";
+import {
+  moveToTrash as moveItemToTrash,
+  restoreFromTrash as restoreItemFromTrash,
+} from "@/utils/trashItems";
+import { openVfsFile } from "@/utils/openVfsFile";
+import i18n from "@/lib/i18n";
+import { toast } from "sonner";
 import {
   ExtendedDisplayFileItem,
   getParentPath,
-  getFinderAnalyticsPathInfo,
-  getFinderSizeBucket,
   arePathArraysEqual,
+  findExistingFolder,
   DEFAULT_FILE_PATHS,
-  getCloudSyncDomainForContentStore,
-  getCloudSyncDeletionBucketForContentStore,
   getFileTypeFromExtension,
-  BOOK_FILE_ICON_PATH,
-  isEpubFile,
 } from "../utils/fileSystemHelpers";
 
 // Interface for content stored in IndexedDB. The persisted shape is the shared
 // StoredContent ({ name, content }); contentUrl is a runtime-only Blob URL.
-export interface DocumentContent extends StoredContent {
+interface DocumentContent extends StoredContent {
   contentUrl?: string; // URL for Blob content (managed temporarily)
 }
-
-const trackFinderFileOperation = (
-  eventName: string,
-  path: string,
-  type?: string,
-  extra?: Record<string, string | number | boolean | null | undefined>
-) => {
-  track(eventName, {
-    appId: "finder",
-    ...getFinderAnalyticsPathInfo(path, type),
-    ...extra,
-  });
-};
-
-const getIndexedDbStoreKeys = async (storeName: string): Promise<string[]> => {
-  const db = await ensureIndexedDBInitialized();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, "readonly");
-      const store = tx.objectStore(storeName);
-      const request = store.getAllKeys();
-      request.onsuccess = () => resolve(request.result as string[]);
-      request.onerror = () => reject(request.error);
-    });
-  } finally {
-    db.close();
-  }
-};
 
 // --- Helper Functions --- //
 
@@ -102,10 +64,6 @@ function getFileIcon(item: FileSystemItem): string {
     }
   }
 
-  if (isEpubFile(item.name, item.type)) {
-    return BOOK_FILE_ICON_PATH;
-  }
-
   // Use stored icon if available (but only if not an alias, since aliases should resolve)
   if (item.icon && item.icon.trim() !== "") {
     return item.icon;
@@ -134,27 +92,18 @@ function getFileIcon(item: FileSystemItem): string {
       return "/icons/file-text.png";
     case "application": // Should ideally use item.icon from registry
       return item.icon || "/icons/file.png"; // Use item.icon if available
-    case "Music":
-      return "/icons/sound.png";
-    case "Video":
-      return "/icons/video-tape.png";
-    case "site-link":
-      return "/icons/site.png";
     default:
       return "/icons/file.png";
   }
 }
 
+const showNameTaken = (name: string) =>
+  toast.error(i18n.t("apps.finder.messages.nameTaken", { name }));
+
 const loggedInitializationPaths = new Set<string>();
 
 // --- useFileSystem Hook --- //
-export interface UseFileSystemOptions {
-  /**
-   * If true, the hook will skip the expensive loadFiles effect on mount.
-   * Useful for components that only need helpers like `saveFile` without
-   * reading the file system (e.g. Chats transcript saving).
-   */
-  skipLoad?: boolean;
+interface UseFileSystemOptions {
   /**
    * Instance ID for multi-window support
    */
@@ -174,7 +123,7 @@ export function useFileSystem(
     import.meta.env?.MODE === "development" &&
     !loggedInitializationPaths.has(initialPath)
   ) {
-    console.log(`[useFileSystem] Hook initialized for path: ${initialPath}`);
+    debug(`[useFileSystem] Hook initialized for path: ${initialPath}`);
     loggedInitializationPaths.add(initialPath);
   }
 
@@ -184,9 +133,9 @@ export function useFileSystem(
   const getViewTypeForPath = useFinderStore(
     (state) => state.getViewTypeForPath
   );
-  
-  const isAdmin = useIsRyoAdmin();
-  const { currentTheme, isWindowsTheme } = useThemeFlags();
+  const items = useFilesStore((state) =>
+    state.libraryState === "loaded" ? state.items : null
+  );
   const finderInstance = instanceId ? finderInstances[instanceId] : null;
 
   // Use instance-based state if available, otherwise use local state
@@ -288,6 +237,35 @@ export function useFileSystem(
     [instanceId, finderInstance, updateFinderInstance]
   );
 
+  // A window saved open on a folder that is gone shows the nearest one left
+  const folderToShow =
+    finderInstance && items ? findExistingFolder(currentPath, items) : currentPath;
+  useEffect(() => {
+    if (!instanceId || !items || folderToShow === currentPath) return;
+    const past: string[] = [];
+    let navigationIndex = 0;
+    history.forEach((path, index) => {
+      const folder = findExistingFolder(path, items);
+      if (past.at(-1) !== folder) past.push(folder);
+      if (index === historyIndex) navigationIndex = past.length - 1;
+    });
+    updateFinderInstance(instanceId, {
+      currentPath: folderToShow,
+      navigationHistory: past,
+      navigationIndex,
+      viewType: getViewTypeForPath(folderToShow),
+    });
+  }, [
+    currentPath,
+    folderToShow,
+    getViewTypeForPath,
+    history,
+    historyIndex,
+    instanceId,
+    items,
+    updateFinderInstance,
+  ]);
+
   // Local UI state (not persisted to store)
   const [files, setFiles] = useState<ExtendedDisplayFileItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -298,138 +276,25 @@ export function useFileSystem(
   const {
     getItem: getFileItem,
     getItemsInPath,
-    updateItemMetadata,
     addItem: addFileItem,
     moveItem: moveFileItem,
     renameItem: renameFileItem,
-    removeItem: removeFileItem,
-    restoreItem: restoreFileItem,
-    emptyTrash: emptyTrashMetadata,
     reset: resetFilesStore,
   } = useFilesStoreShallow((state) => ({
     getItem: state.getItem,
     getItemsInPath: state.getItemsInPath,
-    updateItemMetadata: state.updateItemMetadata,
     addItem: state.addItem,
     moveItem: state.moveItem,
     renameItem: state.renameItem,
-    removeItem: state.removeItem,
-    restoreItem: state.restoreItem,
-    emptyTrash: state.emptyTrash,
     reset: state.reset,
   }));
   const launchApp = useLaunchApp();
-  const {
-    tracks: ipodTracks,
-    setCurrentSongId: setIpodSongId,
-    setIsPlaying: setIpodPlaying,
-  } = useIpodStoreShallow((state) => ({
-    tracks: state.tracks,
-    setCurrentSongId: state.setCurrentSongId,
-    setIsPlaying: state.setIsPlaying,
-  }));
-  const {
-    videos: videoTracks,
-    setCurrentVideoId: setVideoIndex,
-    setIsPlaying: setVideoPlaying,
-  } = useVideoStoreShallow((state) => ({
-    videos: state.videos,
-    setCurrentVideoId: state.setCurrentVideoId,
-    setIsPlaying: state.setIsPlaying,
-  }));
-  const internetExplorerFavorites = useInternetExplorerStore(
-    (state) => state.favorites
-  );
-
   useEffect(() => {
     return () => {
       objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       objectUrlsRef.current.clear();
     };
   }, []);
-
-  // --- Lazy Default Content Loader (uses cached filesystem data) --- //
-  const ensureDefaultContent = useCallback(
-    async (filePath: string, uuid: string): Promise<boolean> => {
-      // Use the centralized lazy loader which has cached JSON data
-      return ensureFileContentLoaded(filePath, uuid);
-    },
-    []
-  );
-
-  const fetchAppletContentFromShare = useCallback(
-    async (
-      filePath: string,
-      fileMetadata: FileSystemItem
-    ): Promise<string | null> => {
-      const { shareId, uuid, name } = fileMetadata;
-      if (!shareId || !uuid) {
-        console.warn(
-          `[useFileSystem] Cannot fetch applet content for ${filePath}: missing shareId or uuid`
-        );
-        return null;
-      }
-
-      try {
-        const response = await abortableFetch(
-          `/api/share-applet?id=${encodeURIComponent(shareId)}`,
-          {
-            timeout: 15000,
-            retry: { maxAttempts: 2, initialDelayMs: 500 },
-          }
-        );
-
-        const data = await response.json();
-        const content =
-          typeof data.content === "string" ? data.content : "";
-
-        await dbOperations.put<DocumentContent>(
-          STORES.APPLETS,
-          {
-            name: name || filePath.split("/").pop() || shareId,
-            content,
-          },
-          uuid
-        );
-        emitCloudSyncDomainChange("files-applets");
-
-        const metadataUpdates: Partial<FileSystemItem> = {};
-
-        if (typeof data.icon === "string" && data.icon !== fileMetadata.icon) {
-          metadataUpdates.icon = data.icon;
-        }
-        if (
-          typeof data.createdBy === "string" &&
-          data.createdBy !== fileMetadata.createdBy
-        ) {
-          metadataUpdates.createdBy = data.createdBy;
-        }
-        if (
-          typeof data.windowWidth === "number" &&
-          typeof data.windowHeight === "number"
-        ) {
-          metadataUpdates.windowWidth = data.windowWidth;
-          metadataUpdates.windowHeight = data.windowHeight;
-        }
-        if (typeof data.createdAt === "number") {
-          metadataUpdates.storeCreatedAt = data.createdAt;
-        }
-
-        if (Object.keys(metadataUpdates).length > 0) {
-          updateItemMetadata(filePath, metadataUpdates);
-        }
-
-        return content;
-      } catch (error) {
-        console.error(
-          `[useFileSystem] Error fetching shared applet content for ${shareId}:`,
-          error
-        );
-        return null;
-      }
-    },
-    [updateItemMetadata]
-  );
 
   // --- REORDERED useCallback DEFINITIONS --- //
 
@@ -470,7 +335,7 @@ export function useFileSystem(
 
       // 1. Handle Virtual Directories
       if (currentPath === "/Applications") {
-        displayFiles = getNonFinderApps(isAdmin).map((app) => ({
+        displayFiles = getNonFinderApps().map((app) => ({
           name: app.name,
           isDirectory: false,
           path: `/Applications/${app.name}`,
@@ -478,91 +343,18 @@ export function useFileSystem(
           appId: app.id,
           type: "application",
         }));
-      } else {
-        const virtualMedia = listVirtualMusicOrVideosPath(
-          currentPath,
-          ipodTracks,
-          videoTracks
-        );
-        if (virtualMedia) {
-          displayFiles = virtualMedia.items;
-        } else if (currentPath.startsWith("/Sites")) {
-        console.log(
-          `[useFileSystem:loadFiles] Loading /Sites path: ${currentPath}`
-        ); // Log entry
-        const pathParts = currentPath.split("/").filter(Boolean);
-        console.log(`[useFileSystem:loadFiles] Path parts:`, pathParts); // Log parts
-        let currentLevelFavorites = internetExplorerFavorites;
-        let currentVirtualPath = "/Sites";
-
-        // Traverse down the favorites structure based on the path
-        for (let i = 1; i < pathParts.length; i++) {
-          const folderName = decodeURIComponent(pathParts[i]);
-          console.log(
-            `[useFileSystem:loadFiles] Traversing into folder: ${folderName}`
-          ); // Log traversal
-          const parentFolder = currentLevelFavorites.find(
-            (fav) => fav.isDirectory && fav.title === folderName
-          );
-          if (parentFolder && parentFolder.children) {
-            currentLevelFavorites = parentFolder.children;
-            currentVirtualPath += `/${folderName}`;
-            console.log(
-              `[useFileSystem:loadFiles] Found sub-folder, new level count: ${currentLevelFavorites.length}`
-            ); // Log sub-level
-          } else {
-            console.log(
-              `[useFileSystem:loadFiles] Sub-folder "${folderName}" not found or has no children.`
-            ); // Log not found
-            currentLevelFavorites = [];
-            break;
-          }
-        }
-        console.log(
-          `[useFileSystem:loadFiles] Final level favorites to map (count: ${currentLevelFavorites.length}):`,
-          currentLevelFavorites
-        ); // Log before map
-
-        // Map the current level favorites to FileItems
-        displayFiles = currentLevelFavorites.map((fav: Favorite) => {
-          const isDirectory = fav.isDirectory ?? false;
-          const name = fav.title || (isDirectory ? "Folder" : "Link");
-          const path = `${currentVirtualPath}/${encodeURIComponent(name)}`;
-          return {
-            name: name,
-            isDirectory: isDirectory,
-            path: path,
-            icon: isDirectory
-              ? "/icons/directory.png"
-              : fav.favicon || "/icons/site.png",
-            appId: isDirectory ? undefined : "internet-explorer",
-            type: isDirectory ? "directory-virtual" : "site-link",
-            data: isDirectory
-              ? undefined
-              : { url: fav.url, year: fav.year || "current" },
-          };
-        });
-        console.log(
-          `[useFileSystem:loadFiles] Mapped displayFiles for /Sites (count: ${displayFiles.length}):`,
-          displayFiles
-        ); // Log final result
-        } else if (currentPath === "/Trash") {
-      // 2. Handle Trash Directory (Uses fileStore)
-        // Get metadata from the store
+      } else if (currentPath === "/Trash") {
+        // 2. Handle Trash Directory (Uses fileStore)
         const itemsMetadata = getItemsInPath(currentPath);
         displayFiles = itemsMetadata.map((item) => ({
           ...item,
           icon: getFileIcon(item), // Get icon based on metadata
           modifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : undefined,
         }));
-        }
+      }
       // 3. Handle Real Directories (Uses useFilesStore)
       else {
-        const itemsMetadata = getItemsInPath(currentPath).filter(
-          (item) =>
-            currentPath !== "/Desktop" ||
-            !item.hiddenOnThemes?.includes(currentTheme)
-        );
+        const itemsMetadata = getItemsInPath(currentPath);
         const visibleItemsMetadata =
           currentPath === "/Desktop"
             ? [
@@ -570,10 +362,7 @@ export function useFileSystem(
                   path: "/",
                   name: "Macintosh HD",
                   isDirectory: true,
-                  icon:
-                    isWindowsTheme
-                      ? "/icons/default/pc.png"
-                      : "/icons/default/disk.png",
+                  icon: "/icons/default/disk.png",
                   type: "directory",
                   status: "active" as const,
                 },
@@ -595,7 +384,7 @@ export function useFileSystem(
               let contentUrl: string | undefined;
               if (!item.isDirectory && item.uuid) {
                 try {
-                  console.log(
+                  debug(
                     `[useFileSystem:loadFiles] Fetching content for ${item.name}, UUID: ${item.uuid}, type: ${item.type}`
                   );
                   const contentData = await dbOperations.get<DocumentContent>(
@@ -604,16 +393,16 @@ export function useFileSystem(
                   );
 
                   if (contentData?.content instanceof Blob) {
-                    console.log(
+                    debug(
                       `[useFileSystem:loadFiles] Found Blob content for ${item.name}, creating URL`
                     );
                     contentUrl = URL.createObjectURL(contentData.content);
                     nextObjectUrls.add(contentUrl);
-                    console.log(
+                    debug(
                       `[useFileSystem:loadFiles] Created URL: ${contentUrl}`
                     );
                   } else {
-                    console.log(
+                    debug(
                       `[useFileSystem:loadFiles] No Blob content found for ${item.name} with UUID ${item.uuid}`
                     );
                   }
@@ -627,15 +416,7 @@ export function useFileSystem(
 
               // Ensure the item type is properly set for image files
               const fileExt = item.name.split(".").pop()?.toLowerCase();
-              const isImageFile = [
-                "png",
-                "jpg",
-                "jpeg",
-                "gif",
-                "webp",
-                "bmp",
-              ].includes(fileExt || "");
-              const type = isImageFile ? fileExt || item.type : item.type;
+              const type = isImageFile(item) ? fileExt || item.type : item.type;
 
               return {
                 ...item,
@@ -651,45 +432,6 @@ export function useFileSystem(
           );
         }
         // --- END EDIT ---
-      }
-      }
-
-      // a. Music Library (Virtual)
-      if (currentPath === "/Music Library") {
-        displayFiles = ipodTracks.map((track) => ({
-          name: `${track.title}.mp3`,
-          isDirectory: false,
-          path: `/Music Library/${track.title}.mp3`,
-          type: "Music",
-          data: track,
-          icon: "/icons/file-music.png",
-          modifiedAt: undefined, // Virtual files don't have timestamps
-          contentUrl: formatKugouImageUrl(track.cover, 100) ?? undefined,
-        }));
-      }
-      // b. Video Library (Virtual)
-      else if (currentPath === "/Video Library") {
-        displayFiles = videoTracks.map((video) => ({
-          name: `${video.title}.mov`,
-          isDirectory: false,
-          path: `/Video Library/${video.title}.mov`,
-          type: "Video",
-          data: video,
-          icon: "/icons/file-video.png",
-          modifiedAt: undefined, // Virtual files don't have timestamps
-        }));
-      }
-      // c. Favorites (Virtual)
-      else if (currentPath === "/Favorites") {
-        displayFiles = internetExplorerFavorites.map((favorite) => ({
-          name: `${favorite.title}.webloc`,
-          isDirectory: false,
-          path: `/Favorites/${favorite.title}.webloc`,
-          type: "site-link",
-          data: favorite,
-          icon: "/icons/file-internet.png",
-          modifiedAt: undefined, // Virtual files don't have timestamps
-        }));
       }
 
       // Revoke stale object URLs from previous runs before replacing file list.
@@ -710,12 +452,7 @@ export function useFileSystem(
     // Add fileStore dependency to re-run if items change
   }, [
     currentPath,
-    currentTheme,
     getItemsInPath,
-    ipodTracks,
-    videoTracks,
-    internetExplorerFavorites,
-    isAdmin,
   ]);
 
   // Define handleFileOpen
@@ -743,16 +480,10 @@ export function useFileSystem(
           if (fileMetadata.aliasType === "app") {
             // Launch app directly
             const appId = fileMetadata.aliasTarget as AppId;
-            track(FINDER_ANALYTICS.FILE_OPEN, {
-              appId: "finder",
-              targetAppId: appId,
-              sourceType: "alias",
-              ...getFinderAnalyticsPathInfo(currentFile.path, currentFile.type),
-            });
             launchApp(appId, { launchOrigin });
             return;
           } else {
-            // Open file/applet - need to resolve the original file
+            // Open file - need to resolve the original file
             const targetPath = fileMetadata.aliasTarget;
             const targetFile = getFileItem(targetPath);
             
@@ -786,260 +517,27 @@ export function useFileSystem(
       // 1. Handle Directories (Virtual and Real)
       if (file.isDirectory) {
         if (file.type === "directory" || file.type === "directory-virtual") {
-          track(FINDER_ANALYTICS.FILE_OPEN, {
-            appId: "finder",
-            isDirectory: true,
-            ...getFinderAnalyticsPathInfo(file.path, file.type),
-          });
           navigateToPath(file.path);
         }
         return;
       }
 
-      // 2. Handle Files (Fetch content if needed)
-      let contentToUse: string | Blob | ArrayBuffer | undefined = undefined;
-      const contentUrlToUse: string | undefined = undefined;
-      let contentAsString: string | undefined = undefined;
+      // 2. Launch the app that handles this file
 
-      try {
-        // Fetch content from IndexedDB (Documents, Images, or Applets)
-        const storeName = getStoreForFile(file.path, {
-          name: file.name,
-          type: file.type,
-        });
-        track(FINDER_ANALYTICS.FILE_OPEN, {
-          appId: "finder",
-          isDirectory: false,
-          targetAppId: file.appId || undefined,
-          ...getFinderAnalyticsPathInfo(file.path, file.type),
-        });
-        if (storeName) {
-          // Get the file metadata to get the UUID
-          const fileMetadata = getFileItem(file.path);
-          if (fileMetadata?.uuid) {
-            const contentData = await dbOperations.get<DocumentContent>(
-              storeName,
-              fileMetadata.uuid // Use UUID instead of name
-            );
-            console.log(
-              `[useFileSystem] Fetched content for ${file.path}:`,
-              contentData
-                ? {
-                    hasContent: !!contentData.content,
-                    contentType: typeof contentData.content,
-                    isBlob: contentData.content instanceof Blob,
-                  }
-                : "No content data"
-            );
-            if (contentData) {
-              contentToUse = contentData.content;
-            } else {
-              console.warn(
-                `[useFileSystem] Content not found in IndexedDB for ${file.path} (UUID: ${fileMetadata.uuid})`
-              );
-              // For applets, fetch content from the share service on first load
-              if (storeName === STORES.APPLETS) {
-                const fetchedContent = await fetchAppletContentFromShare(
-                  file.path,
-                  fileMetadata
-                );
-                contentToUse = fetchedContent ?? "";
-              } else {
-                // Try to load default content lazily for Documents/Images
-                const hasDefaultContent = await ensureDefaultContent(
-                  file.path,
-                  fileMetadata.uuid
-                );
-                if (hasDefaultContent) {
-                  // Try fetching again after loading default content
-                  const retryData = await dbOperations.get<DocumentContent>(
-                    storeName,
-                    fileMetadata.uuid
-                  );
-                  if (retryData) {
-                    contentToUse = retryData.content;
-                    console.log(
-                      `[useFileSystem] Successfully loaded default content for ${file.path}`
-                    );
-                  }
-                }
-              }
-            }
-          } else {
-            console.warn(
-              `[useFileSystem] No UUID found for file ${file.path}, cannot fetch content`
-            );
-          }
-        }
-
-        // Process content: Read blob to string for TextEdit and Applets, create URL for Paint
-        if (contentToUse instanceof ArrayBuffer) {
-          contentToUse = new Blob([contentToUse], {
-            type: storeName === STORES.BOOKS ? "application/epub+zip" : undefined,
-          });
-        }
-
-        if (contentToUse instanceof Blob) {
-          if (
-            storeName === STORES.DOCUMENTS ||
-            storeName === STORES.APPLETS
-          ) {
-            contentAsString = await contentToUse.text();
-            console.log(
-              `[useFileSystem] Read Blob as text for ${file.name}, length: ${contentAsString?.length}`
-            );
-          } else if (storeName === STORES.IMAGES) {
-            // Don't create URL here, pass the Blob itself
-            // contentUrlToUse = URL.createObjectURL(contentToUse);
-            // console.log(`[useFileSystem] Created Blob URL for ${file.name}: ${contentUrlToUse}`);
-          }
-        } else if (typeof contentToUse === "string") {
-          contentAsString = contentToUse;
-          console.log(
-            `[useFileSystem] Using string content directly for ${file.name}, length: ${contentAsString?.length}`
-          );
-        }
-
-        // 3. Launch Appropriate App
-        console.log(`[useFileSystem] Preparing initialData for ${file.path}:`, {
-          contentAsString,
-          contentUrlToUse,
-        });
-        if (file.path.startsWith("/Applications/") && file.appId) {
-          launchApp(file.appId as AppId, { launchOrigin });
-        } else if (storeName === STORES.DOCUMENTS) {
-          // Check if this file is already open in a TextEdit instance
-          const textEditStore = useTextEditStore.getState();
-          const existingInstanceId = textEditStore.getInstanceIdByPath(
-            file.path
-          );
-
-          if (existingInstanceId) {
-            // Verify the instance actually exists in AppStore
-            const appStore = useAppStore.getState();
-            const instanceExists = !!appStore.instances[existingInstanceId];
-
-            if (instanceExists) {
-              // File is already open - bring that window to foreground
-              console.log(
-                `[useFileSystem] File already open in TextEdit instance ${existingInstanceId}, bringing to foreground`
-              );
-              appStore.bringInstanceToForeground(existingInstanceId);
-            } else {
-              // Stale instance reference - clean it up and open new instance
-              console.log(
-                `[useFileSystem] Stale TextEdit instance ${existingInstanceId} for ${file.path}, removing and opening new instance`
-              );
-              textEditStore.removeInstance(existingInstanceId);
-              launchApp("textedit", {
-                initialData: { path: file.path, content: contentAsString ?? "" },
-                launchOrigin,
-              });
-            }
-          } else {
-            // File not open - launch new TextEdit instance
-            launchApp("textedit", {
-              initialData: { path: file.path, content: contentAsString ?? "" },
-              launchOrigin,
-            });
-          }
-        } else if (storeName === STORES.IMAGES) {
-          // Pass the Blob object itself to Paint via initialData
-          launchApp("paint", {
-            initialData: {
-              path: file.path,
-              content: contentToUse instanceof Blob ? contentToUse : undefined,
-            },
-            launchOrigin,
-          }); // Pass contentToUse (Blob)
-        } else if (storeName === STORES.BOOKS) {
-          // Books app loads the EPUB blob itself from the VFS path
-          launchApp("books", {
-            initialData: { path: file.path },
-            launchOrigin,
-          });
-        } else if (
-          storeName === STORES.APPLETS &&
-          (file.path.endsWith(".app") || file.path.endsWith(".html"))
-        ) {
-          // Open HTML applets with applet-viewer
-          console.log("[useFileSystem] Opening applet:", {
-            path: file.path,
-            contentLength: contentAsString?.length || 0,
-            hasContent: !!contentAsString,
-          });
-
-          // Launch applet viewer - duplicate detection is handled by useLaunchApp
-          try {
-            launchApp("applet-viewer", {
-              initialData: {
-                path: file.path,
-                content: contentAsString ?? "",
-              },
-              launchOrigin,
-            });
-          } catch (e) {
-            console.warn(
-              "[useFileSystem] Failed opening applet:",
-              e
-            );
-          }
-        } else if (file.appId === "ipod" && file.data?.songId) {
-          // iPod uses song ID directly
-          setIpodSongId(file.data.songId);
-          setIpodPlaying(true);
-          launchApp("ipod", { launchOrigin });
-        } else if (file.appId === "videos" && file.data?.videoId) {
-          // Videos uses video ID directly
-          setVideoIndex(file.data.videoId);
-          setVideoPlaying(true);
-          launchApp("videos", { launchOrigin });
-        } else if (file.type === "site-link" && file.data?.url) {
-          // Pass url and year via initialData instead of using IE store directly
-          launchApp("internet-explorer", {
-            initialData: {
-              url: file.data.url,
-              year: file.data.year || "current",
-            },
-            launchOrigin,
-          });
-          // internetExplorerStore.setPendingNavigation(file.data.url, file.data.year || "current");
-        } else {
-          console.warn(
-            `[useFileSystem] No handler defined for opening file type: ${file.type} at path: ${file.path}`
-          );
-        }
-      } catch (err) {
-        console.error(`[useFileSystem] Error opening file ${file.path}:`, err);
-        setError(`Failed to open ${file.name}`);
-      }
+      openVfsFile(file, launchApp, launchOrigin);
     },
-    [
-      launchApp,
-      navigateToPath,
-      setIpodSongId,
-      setIpodPlaying,
-      setVideoIndex,
-      setVideoPlaying,
-      ensureDefaultContent,
-      fetchAppletContentFromShare,
-      getFileItem,
-    ]
+    [launchApp, navigateToPath, getFileItem]
   );
 
   // Load files whenever dependencies change
   useEffect(() => {
-    if (!options.skipLoad) {
-      loadFiles();
-    }
-  }, [loadFiles, options.skipLoad]); // Depend only on the memoized loadFiles
+    loadFiles();
+  }, [loadFiles]);
 
   // Re-run loadFiles when the file store's items change (e.g., move-to-trash, restore, empty-trash).
   // The loadFiles callback depends on stable function references from the store, so it won't
   // re-create when items mutate—this subscription bridges that gap.
   useEffect(() => {
-    if (options.skipLoad) return;
-
     const unsubscribe = useFilesStore.subscribe((state, prevState) => {
       if (state.items !== prevState.items) {
         loadFiles();
@@ -1047,26 +545,7 @@ export function useFileSystem(
     });
 
     return unsubscribe;
-  }, [loadFiles, options.skipLoad]);
-
-  useEffect(() => {
-    if (options.skipLoad) return;
-
-    const unsubscribe = useCloudSyncStore.subscribe((state, prevState) => {
-      const nextApplied = state.categoryStatus.files.lastAppliedRemoteAt;
-      const prevApplied = prevState.categoryStatus.files.lastAppliedRemoteAt;
-
-      if (
-        nextApplied &&
-        nextApplied !== prevApplied &&
-        (currentPath === "/Images" || currentPath.startsWith("/Images/"))
-      ) {
-        loadFiles();
-      }
-    });
-
-    return unsubscribe;
-  }, [currentPath, loadFiles, options.skipLoad]);
+  }, [loadFiles]);
 
   useEffect(() => {
     const filesByPath = new Map(files.map((file) => [file.path, file]));
@@ -1159,11 +638,9 @@ export function useFileSystem(
       content: string | Blob;
       type?: string;
       icon?: string;
-      shareId?: string;
-      createdBy?: string;
     }) => {
       const { path, name, content } = fileData;
-      console.log(`[useFileSystem:saveFile] Attempting to save: ${path}`);
+      debug(`[useFileSystem:saveFile] Attempting to save: ${path}`);
       setError(undefined);
 
       const isDirectory = false;
@@ -1199,9 +676,6 @@ export function useFileSystem(
         modifiedAt: now,
         // Include file size
         size: fileSize,
-        // Applet sharing metadata
-        shareId: fileData.shareId || existingItem?.shareId,
-        createdBy: fileData.createdBy || existingItem?.createdBy,
         // Now call getFileIcon with the complete metadata object
         icon:
           fileData.icon ||
@@ -1216,17 +690,11 @@ export function useFileSystem(
 
       // 2. Add/Update Metadata in FileStore (will generate UUID if new)
       try {
-        console.log(
+        debug(
           `[useFileSystem:saveFile] Updating metadata store for: ${path}`
         );
         // Pass the complete metadata object to addItem
         addFileItem(metadata);
-        track(FINDER_ANALYTICS.FILE_SAVE, {
-          appId: "finder",
-          isUpdate: Boolean(existingItem),
-          sizeBucket: getFinderSizeBucket(fileSize),
-          ...getFinderAnalyticsPathInfo(path, fileType),
-        });
 
         // Get the item again to get the UUID (in case it was newly generated)
         const savedItem = getFileItem(path);
@@ -1234,16 +702,16 @@ export function useFileSystem(
           throw new Error("Failed to get UUID for saved item");
         }
 
-        console.log(
+        debug(
           `[useFileSystem:saveFile] Metadata store updated for: ${path} with UUID: ${savedItem.uuid}`
         );
 
         // 3. Save Content to IndexedDB using UUID
-        console.log(
+        debug(
           `[useFileSystem:saveFile] Determining store for path: ${path}`
         );
         const storeName = getStoreForFile(path, { name, type: fileType });
-        console.log(`[useFileSystem:saveFile] Selected store: ${storeName}`);
+        debug(`[useFileSystem:saveFile] Selected store: ${storeName}`);
         if (storeName) {
           try {
             const contentToStore: DocumentContent = {
@@ -1253,7 +721,7 @@ export function useFileSystem(
                   ? await content.arrayBuffer()
                   : content,
             };
-            console.log(
+            debug(
               `[useFileSystem:saveFile] Saving content to IndexedDB (${storeName}) with UUID: ${savedItem.uuid}`
             );
             await dbOperations.put<DocumentContent>(
@@ -1261,11 +729,7 @@ export function useFileSystem(
               contentToStore,
               savedItem.uuid
             );
-            const syncDomain = getCloudSyncDomainForContentStore(storeName);
-            if (syncDomain) {
-              emitCloudSyncDomainChange(syncDomain);
-            }
-            console.log(
+            debug(
               `[useFileSystem:saveFile] Content saved to IndexedDB with UUID: ${savedItem.uuid}`
             );
           } catch (err) {
@@ -1280,10 +744,6 @@ export function useFileSystem(
             `[useFileSystem:saveFile] No valid content store for path: ${path}`
           );
         }
-        trackFinderFileOperation(FINDER_ANALYTICS.FILE_SAVE, path, fileType, {
-          isUpdate: Boolean(existingItem),
-          sizeBucket: getFinderSizeBucket(fileSize),
-        });
       } catch (metaError) {
         console.error(
           `[useFileSystem:saveFile] Error updating metadata store for ${path}:`,
@@ -1323,9 +783,7 @@ export function useFileSystem(
         console.error(
           `[useFileSystem:moveFile] A file with the same name already exists at destination: ${newPath}`
         );
-        setError(
-          "A file with the same name already exists in the destination folder"
-        );
+        showNameTaken(sourceFile.name);
         return false;
       }
 
@@ -1362,29 +820,12 @@ export function useFileSystem(
             );
             // Delete from source store
             await dbOperations.delete(sourceStoreName, sourceFile.uuid);
-            emitCloudSyncDomainChanges(
-              [
-                getCloudSyncDomainForContentStore(sourceStoreName),
-                getCloudSyncDomainForContentStore(targetStoreName),
-              ].filter(Boolean) as Array<
-                "files-metadata" | "files-images" | "files-trash" | "files-applets"
-              >
-            );
           }
         }
 
         // Update metadata in file store
         moveFileItem(sourcePath, newPath);
-        trackFinderFileOperation(FINDER_ANALYTICS.FILE_MOVE, sourcePath, sourceFile.type, {
-          targetTopLevel: targetFolderPath.split("/").filter(Boolean)[0] || "root",
-        });
-        track(FINDER_ANALYTICS.FILE_MOVE, {
-          appId: "finder",
-          fromTopLevel: getFinderAnalyticsPathInfo(sourcePath, sourceFile.type).topLevel,
-          toTopLevel: getFinderAnalyticsPathInfo(newPath, sourceFile.type).topLevel,
-          fileType: getFinderAnalyticsPathInfo(sourcePath, sourceFile.type).fileType,
-        });
-        console.log(
+        debug(
           `[useFileSystem:moveFile] Successfully moved ${sourcePath} to ${newPath}`
         );
         return true;
@@ -1398,29 +839,24 @@ export function useFileSystem(
   );
 
   const renameFile = useCallback(
-    async (oldPath: string, newName: string) => {
+    async (oldPath: string, newName: string): Promise<boolean> => {
       const itemToRename = getFileItem(oldPath);
       if (!itemToRename) {
         console.error("Error: Item to rename not found in FileStore");
         setError("Failed to rename file");
-        return;
+        return false;
       }
 
       const parentPath = getParentPath(oldPath);
       const newPath = `${parentPath === "/" ? "" : parentPath}/${newName}`;
 
       if (getFileItem(newPath)) {
-        console.error("Error: New path already exists in FileStore");
-        setError("Failed to rename file");
-        return;
+        showNameTaken(newName);
+        return false;
       }
 
       // 1. Rename Metadata in FileStore (preserves UUID)
       renameFileItem(oldPath, newPath, newName);
-      track(FINDER_ANALYTICS.FILE_RENAME, {
-        appId: "finder",
-        ...getFinderAnalyticsPathInfo(newPath, itemToRename.type),
-      });
 
       // 2. Update content metadata (name field) in IndexedDB if it's a file with content
       if (!itemToRename.isDirectory && itemToRename.uuid) {
@@ -1444,10 +880,6 @@ export function useFileSystem(
                 },
                 itemToRename.uuid
               ); // Keep same UUID
-              const syncDomain = getCloudSyncDomainForContentStore(storeName);
-              if (syncDomain) {
-                emitCloudSyncDomainChange(syncDomain);
-              }
             } else {
               console.warn(
                 "Warning: Content not found in IndexedDB for renaming"
@@ -1459,9 +891,7 @@ export function useFileSystem(
           }
         }
       }
-      trackFinderFileOperation(FINDER_ANALYTICS.FILE_RENAME, newPath, itemToRename.type, {
-        fromTopLevel: getFinderAnalyticsPathInfo(oldPath, itemToRename.type).topLevel,
-      });
+      return true;
     },
     [getFileItem, renameFileItem]
   );
@@ -1471,8 +901,7 @@ export function useFileSystem(
     (folderData: { path: string; name: string }) => {
       const { path, name } = folderData;
       if (getFileItem(path)) {
-        console.error("Folder already exists:", path);
-        setError("Folder already exists.");
+        showNameTaken(name);
         return;
       }
       const newFolderItem: Omit<FileSystemItem, "status"> = {
@@ -1483,219 +912,48 @@ export function useFileSystem(
         icon: "/icons/directory.png",
       };
       addFileItem(newFolderItem);
-      track(FINDER_ANALYTICS.FOLDER_CREATE, {
-        appId: "finder",
-        ...getFinderAnalyticsPathInfo(path, "directory"),
-      });
-      trackFinderFileOperation(FINDER_ANALYTICS.FOLDER_CREATE, path, "directory");
       setError(undefined); // Clear previous error
     },
     [getFileItem, addFileItem]
   );
 
-  const moveToTrash = useCallback(
-    async (fileMetadata: FileSystemItem) => {
-      if (
-        !fileMetadata ||
-        fileMetadata.path === "/" ||
-        fileMetadata.path === "/Trash" ||
-        fileMetadata.status === "trashed"
-      )
-        return;
+  const moveToTrash = useCallback(async (file: { path: string }) => {
+    try {
+      await moveItemToTrash(file.path);
+    } catch (err) {
+      console.error("Error moving content to trash:", err);
+      setError("Failed to move content to trash");
+    }
+  }, []);
 
-      // 1. Mark item as trashed in FileStore
-      removeFileItem(fileMetadata.path);
-      track(FINDER_ANALYTICS.MOVE_TO_TRASH, {
-        appId: "finder",
-        isDirectory: fileMetadata.isDirectory,
-        ...getFinderAnalyticsPathInfo(fileMetadata.path, fileMetadata.type),
-      });
-
-      // 2. Move Content to TRASH DB store
-      const storeName = getStoreForFile(fileMetadata.path, {
-        name: fileMetadata.name,
-        type: fileMetadata.type,
-      });
-      if (storeName && !fileMetadata.isDirectory && fileMetadata.uuid) {
-        try {
-          const content = await dbOperations.get<DocumentContent>(
-            storeName,
-            fileMetadata.uuid // Use UUID
-          );
-          if (content) {
-            // Store content in TRASH store using UUID as key
-            await dbOperations.put<DocumentContent>(
-              STORES.TRASH,
-              content,
-              fileMetadata.uuid
-            );
-            await dbOperations.delete(storeName, fileMetadata.uuid);
-            const deletionBucket = getCloudSyncDeletionBucketForContentStore(storeName);
-            if (deletionBucket) {
-              useCloudSyncStore
-                .getState()
-                .markDeletedKeys(deletionBucket, [fileMetadata.uuid]);
-            }
-            emitCloudSyncDomainChanges(
-              [
-                getCloudSyncDomainForContentStore(storeName),
-                "files-trash",
-              ].filter(Boolean) as Array<
-                "files-metadata" | "files-images" | "files-trash" | "files-applets"
-              >
-            );
-            console.log(
-              `[useFileSystem] Moved content for ${fileMetadata.name} from ${storeName} to Trash DB with UUID ${fileMetadata.uuid}.`
-            );
-          } else {
-            console.warn(
-              `[useFileSystem] Content not found for ${fileMetadata.name} (UUID: ${fileMetadata.uuid}) in ${storeName} during move to trash.`
-            );
-          }
-        } catch (err) {
-          console.error("Error moving content to trash:", err);
-          setError("Failed to move content to trash");
-        }
-      }
-      trackFinderFileOperation(FINDER_ANALYTICS.MOVE_TO_TRASH, fileMetadata.path, fileMetadata.type, {
-        isDirectory: Boolean(fileMetadata.isDirectory),
-      });
-    },
-    [removeFileItem]
-  );
-
-  const restoreFromTrash = useCallback(
-    async (itemToRestore: ExtendedDisplayFileItem) => {
-      const fileMetadata = getFileItem(itemToRestore.path);
-      if (
-        !fileMetadata ||
-        fileMetadata.status !== "trashed" ||
-        !fileMetadata.originalPath
-      ) {
-        console.error(
-          "Cannot restore: Item not found in store or not in trash."
-        );
-        setError("Cannot restore item.");
-        return;
-      }
-
-      // 1. Restore metadata in FileStore
-      restoreFileItem(fileMetadata.path);
-      track(FINDER_ANALYTICS.RESTORE_FROM_TRASH, {
-        appId: "finder",
-        isDirectory: fileMetadata.isDirectory,
-        ...getFinderAnalyticsPathInfo(
-          fileMetadata.originalPath,
-          fileMetadata.type
-        ),
-      });
-
-      // 2. Move Content from TRASH DB store back
-      const targetStoreName = getStoreForFile(fileMetadata.originalPath, {
-        name: fileMetadata.name,
-        type: fileMetadata.type,
-      });
-      if (targetStoreName && !fileMetadata.isDirectory && fileMetadata.uuid) {
-        try {
-          const content = await dbOperations.get<DocumentContent>(
-            STORES.TRASH,
-            fileMetadata.uuid // Use UUID
-          );
-          if (content) {
-            await dbOperations.put<DocumentContent>(
-              targetStoreName,
-              content,
-              fileMetadata.uuid
-            );
-            await dbOperations.delete(STORES.TRASH, fileMetadata.uuid); // Delete content from trash store
-            useCloudSyncStore
-              .getState()
-              .markDeletedKeys("fileTrashKeys", [fileMetadata.uuid]);
-            emitCloudSyncDomainChanges(
-              [
-                getCloudSyncDomainForContentStore(targetStoreName),
-                "files-trash",
-              ].filter(Boolean) as Array<
-                "files-metadata" | "files-images" | "files-trash" | "files-applets"
-              >
-            );
-            console.log(
-              `[useFileSystem] Restored content for ${fileMetadata.name} from Trash DB to ${targetStoreName} with UUID ${fileMetadata.uuid}.`
-            );
-          } else {
-            console.warn(
-              `[useFileSystem] Content not found for ${fileMetadata.name} (UUID: ${fileMetadata.uuid}) in Trash DB during restore.`
-            );
-          }
-        } catch (err) {
-          console.error("Error restoring content from trash:", err);
-          setError("Failed to restore content from trash");
-        }
-      }
-      trackFinderFileOperation(
-        FINDER_ANALYTICS.RESTORE_FROM_TRASH,
-        fileMetadata.originalPath,
-        fileMetadata.type,
-        { isDirectory: Boolean(fileMetadata.isDirectory) }
-      );
-    },
-    [getFileItem, restoreFileItem]
-  );
+  const restoreFromTrash = useCallback(async (file: { path: string }) => {
+    try {
+      await restoreItemFromTrash(file.path);
+    } catch (err) {
+      console.error("Error restoring content from trash:", err);
+      setError("Failed to restore content from trash");
+    }
+  }, []);
 
   const emptyTrash = useCallback(async () => {
-    // 1. Permanently delete metadata from FileStore and get UUIDs of files whose content needs deletion
-    const contentUUIDsToDelete = emptyTrashMetadata();
-    track(FINDER_ANALYTICS.EMPTY_TRASH, {
-      appId: "finder",
-      itemCount: contentUUIDsToDelete.length,
-    });
-
-    // 2. Clear corresponding content from TRASH IndexedDB store
     try {
-      // Delete content based on UUIDs collected from fileStore.emptyTrash()
-      for (const uuid of contentUUIDsToDelete) {
-        await dbOperations.delete(STORES.TRASH, uuid);
-      }
-      if (contentUUIDsToDelete.length > 0) {
-        useCloudSyncStore
-          .getState()
-          .markDeletedKeys("fileTrashKeys", contentUUIDsToDelete);
-        emitCloudSyncDomainChange("files-trash");
-      }
-      console.log("[useFileSystem] Cleared trash content from IndexedDB.");
-      track(FINDER_ANALYTICS.EMPTY_TRASH, {
-        appId: "finder",
-        deletedCount: contentUUIDsToDelete.length,
-      });
+      await deleteTrashedFiles();
     } catch (err) {
       console.error("Error clearing trash content from IndexedDB:", err);
       setError("Failed to empty trash storage.");
     }
-  }, [emptyTrashMetadata]);
+  }, []);
 
   // --- Format File System (Refactored) --- //
   const formatFileSystem = useCallback(async () => {
     try {
-      const [imageKeys, trashKeys, customWallpaperKeys] = await Promise.all([
-        getIndexedDbStoreKeys(STORES.IMAGES),
-        getIndexedDbStoreKeys(STORES.TRASH),
-        getIndexedDbStoreKeys(STORES.CUSTOM_WALLPAPERS),
-      ]);
-      const syncStore = useCloudSyncStore.getState();
-      syncStore.markDeletedKeys("fileImageKeys", imageKeys);
-      syncStore.markDeletedKeys("fileTrashKeys", trashKeys);
-      syncStore.markDeletedKeys("customWallpaperKeys", customWallpaperKeys);
       await Promise.all([
+        dbOperations.clear(STORES.DOCUMENTS),
         dbOperations.clear(STORES.IMAGES),
+        dbOperations.clear(STORES.BOOKS),
+        dbOperations.clear(STORES.APPLETS),
         dbOperations.clear(STORES.TRASH),
         dbOperations.clear(STORES.CUSTOM_WALLPAPERS),
-      ]);
-      await dbOperations.clear(STORES.DOCUMENTS);
-      emitCloudSyncDomainChanges([
-        "files-metadata",
-        "files-images",
-        "files-trash",
-        "custom-wallpapers",
       ]);
 
       // Clear the size/timestamp sync flag so it will run again after reset
@@ -1737,7 +995,7 @@ export function useFileSystem(
         return;
       }
 
-      console.log(
+      debug(
         "[useFileSystem] Starting one-time file size and timestamp sync..."
       );
 
@@ -1780,7 +1038,7 @@ export function useFileSystem(
 
                     updates.size = size;
                     updateNeeded = true;
-                    console.log(
+                    debug(
                       `[useFileSystem] Updated size for ${item.path}: ${size} bytes`
                     );
                   }
@@ -1825,7 +1083,7 @@ export function useFileSystem(
 
         // Mark sync as complete
         localStorage.setItem(syncKey, "done");
-        console.log("[useFileSystem] File size and timestamp sync complete");
+        debug("[useFileSystem] File size and timestamp sync complete");
       } catch (err) {
         console.error(
           "[useFileSystem] Error during file size/timestamp sync:",
@@ -1851,14 +1109,7 @@ export function useFileSystem(
     handleFileSelect,
     navigateUp,
     navigateToPath,
-    moveToTrash: (file: ExtendedDisplayFileItem) => {
-      const itemMeta = getFileItem(file.path);
-      if (itemMeta) {
-        moveToTrash(itemMeta);
-      } else {
-        /* ... error ... */
-      }
-    },
+    moveToTrash,
     restoreFromTrash,
     emptyTrash,
     trashItemsCount, // Provide count derived from store

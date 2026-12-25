@@ -12,7 +12,6 @@ import { SpotlightSearch } from "@/components/layout/SpotlightSearch";
 import { AppSwitcher } from "@/components/layout/AppSwitcher";
 import { AppErrorBoundary } from "@/components/errors/ErrorBoundaries";
 import { getTranslatedAppName } from "@/utils/i18n";
-import { isTextEditInitialData } from "@/types/appInitialData";
 import {
   selectIsInstanceForeground,
   useAppStore,
@@ -146,7 +145,6 @@ const ManagedAppInstance = memo(function ManagedAppInstance({
   }, [instanceId, navigateToPreviousInstance]);
 
   if (!instance?.isOpen) return null;
-  if (exposeMode && instance.appId === "stickies") return null;
 
   const appId = instance.appId as AppId;
   const AppComponent = getAppComponent(appId) as ComponentType<AppProps>;
@@ -213,15 +211,10 @@ const ManagedAppInstance = memo(function ManagedAppInstance({
             next.delete(instance.instanceId);
             return next;
           });
-          const relaunchInitialData =
-            appId === "textedit" && isTextEditInitialData(instance.initialData)
-              ? { path: instance.initialData.path }
-              : instance.initialData;
-
           closeAppInstance(instance.instanceId);
           launchApp(
             appId,
-            relaunchInitialData,
+            instance.initialData,
             instance.title,
             supportsMultiWindowApp(appId)
           );

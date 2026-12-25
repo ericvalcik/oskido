@@ -1,7 +1,7 @@
-/** DOM id of the React root that hosts the full ryOS shell. */
+/** DOM id of the React root that hosts the full shell. */
 export const RYOS_FULLSCREEN_ROOT_ID = "root";
 
-/** Element that enters browser fullscreen for the whole ryOS page. */
+/** Element that enters browser fullscreen for the whole page. */
 export function getRyosFullscreenElement(): HTMLElement | null {
   if (typeof document === "undefined") {
     return null;
@@ -30,7 +30,7 @@ export function isRyosFullscreenSupported(): boolean {
   );
 }
 
-/** True when the ryOS page is in browser fullscreen. */
+/** True when the page is in browser fullscreen. */
 export function isRyosFullscreenActive(): boolean {
   const target = getRyosFullscreenElement();
   if (!target) {
@@ -39,7 +39,7 @@ export function isRyosFullscreenActive(): boolean {
   return document.fullscreenElement === target;
 }
 
-export async function enterRyosFullscreen(): Promise<void> {
+async function enterRyosFullscreen(): Promise<void> {
   if (!isRyosFullscreenSupported()) {
     return;
   }
@@ -50,18 +50,18 @@ export async function enterRyosFullscreen(): Promise<void> {
   try {
     await target.requestFullscreen();
   } catch (err) {
-    console.warn("[ryOS] Failed to enter fullscreen:", err);
+    console.warn("[oskido] Failed to enter fullscreen:", err);
   }
 }
 
-export async function exitRyosFullscreen(): Promise<void> {
+async function exitRyosFullscreen(): Promise<void> {
   if (!isRyosFullscreenActive()) {
     return;
   }
   try {
     await document.exitFullscreen();
   } catch (err) {
-    console.warn("[ryOS] Failed to exit fullscreen:", err);
+    console.warn("[oskido] Failed to exit fullscreen:", err);
   }
 }
 

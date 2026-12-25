@@ -112,7 +112,7 @@ const applyInitialLanguage = async (): Promise<void> => {
   return initialLanguagePromise;
 };
 
-export async function ensureLanguageResources(
+async function ensureLanguageResources(
   language: SupportedLanguage
 ): Promise<void> {
   if (language === DEFAULT_LANGUAGE) {
@@ -170,7 +170,7 @@ export async function initializeI18n(): Promise<void> {
 export async function initializeI18nForFirstPaint(): Promise<void> {
   await initializeDefaultI18n();
   void applyInitialLanguage().catch((error) => {
-    console.error("[ryOS] Failed to apply initial language:", error);
+    console.error("[oskido] Failed to apply initial language:", error);
   });
 }
 

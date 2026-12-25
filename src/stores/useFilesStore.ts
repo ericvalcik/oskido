@@ -4,12 +4,15 @@ import { useStoreShallow } from "./helpers";
 import { persist } from "zustand/middleware";
 import { createDebouncedPersistStorage } from "@/utils/debouncedPersistStorage";
 import { v4 as uuidv4 } from "uuid";
-import { ensureIndexedDBInitialized, STORES } from "@/utils/indexedDB";
-import type { StoredContent } from "@/utils/indexedDBOperations";
-import type { OsThemeId } from "@/themes/types";
-import { getAppBasicInfoList } from "@/config/appRegistryData";
+import { ensureIndexedDBInitialized } from "@/utils/indexedDB";
+import {
+  getStoreForFile,
+  loadFileContent,
+  saveFileContent,
+  type StoredContent,
+} from "@/utils/indexedDBOperations";
+import { getAppBasicInfoList, resolveAppId } from "@/config/appRegistryData";
 import { abortableFetch } from "@/utils/abortableFetch";
-import { useCloudSyncStore } from "@/stores/useCloudSyncStore";
 
 // Define the structure for a file system item (metadata)
 export interface FileSystemItem {
@@ -29,27 +32,18 @@ export interface FileSystemItem {
     status: "active" | "trashed";
     originalPath?: string; // Path before being moved to trash
     deletedAt?: number; // Timestamp when moved to trash
-    // Applet sharing properties
-    shareId?: string; // Share ID for shared applets (from Redis)
-    createdBy?: string; // Username of the creator
-    storeCreatedAt?: number; // Timestamp of the store version used for update checks
-    // Window dimensions
-    windowWidth?: number; // Window width when last opened
-    windowHeight?: number; // Window height when last opened
     // Alias/shortcut properties
     aliasTarget?: string; // Path or appId that the alias points to
-    aliasType?: "file" | "app"; // Type of alias - file/app/applet or application
-  /** For default shortcuts: hide them on these OS themes (user-pinned remain visible). */
-  hiddenOnThemes?: OsThemeId[];
+    aliasType?: "file" | "app"; // What the alias points to
+  // Bundled defaults: where to fetch the content the first time it is needed
+  assetPath?: string;
   // Content is NOT stored here, only metadata
 }
 
 // Define a type for JSON file entries
 interface FileSystemItemData extends Omit<FileSystemItem, "status"> {
   content?: string; // For documents
-  assetPath?: string; // For binary default assets
 }
-
 
 // Define the JSON structure
 interface FileSystemData {
@@ -73,6 +67,8 @@ type LibraryState = "uninitialized" | "loaded" | "cleared";
 interface FilesStoreState {
   items: Record<string, FileSystemItem>; // path -> item map
   libraryState: LibraryState;
+  /** Apps that got a desktop shortcut once; a deleted shortcut stays deleted. */
+  offeredShortcuts: string[];
   // Actions
   addItem: (item: Omit<FileSystemItem, "status">) => void; // Status defaults to active
   removeItem: (path: string, permanent?: boolean) => void; // Add flag for permanent deletion
@@ -82,7 +78,6 @@ interface FilesStoreState {
   moveItem: (sourcePath: string, destinationPath: string) => boolean; // Add moveItem method
   getItemsInPath: (path: string) => FileSystemItem[];
   getItem: (path: string) => FileSystemItem | undefined;
-  updateItemMetadata: (path: string, updates: Partial<FileSystemItem>) => void;
   getTrashItems: () => FileSystemItem[]; // Helper to get all trashed items
   createAlias: (
     targetPath: string,
@@ -91,12 +86,10 @@ interface FilesStoreState {
     targetAppId?: string
   ) => void; // Create an alias/shortcut in /Desktop
   reset: () => void;
-  clearLibrary: () => void;
-  resetLibrary: () => Promise<void>;
   initializeLibrary: () => Promise<void>;
   /** Ensure all root directories from filesystem.json exist in the store */
   syncRootDirectoriesFromDefaults: () => Promise<void>;
-  /** Ensure default desktop app shortcuts exist (sparse on every OS theme; user can add more). */
+  /** Ensure default desktop app shortcuts exist (user can add more). */
   ensureDefaultDesktopShortcuts: () => Promise<void>;
 }
 
@@ -106,15 +99,15 @@ interface FilesStoreState {
 
 // In-memory cache for JSON data to avoid repeated fetches
 let cachedFileSystemData: FileSystemData | null = null;
-let cachedAppletsData: { applets: FileSystemItemData[] } | null = null;
-let fileSystemDataPromise: Promise<FileSystemData> | null = null;
-let appletsDataPromise: Promise<{ applets: FileSystemItemData[] }> | null = null;
+let fileSystemDataPromise: Promise<FileSystemData | null> | null = null;
 
 // Preload status tracking
 let preloadStarted = false;
 
-function withRequiredRootDirectories(data: FileSystemData): FileSystemData {
-  const directories = [...data.directories];
+function withRequiredRootDirectories(
+  data: FileSystemData | null
+): FileSystemData {
+  const directories = [...(data?.directories ?? [])];
 
   for (const requiredDir of REQUIRED_ROOT_DIRECTORIES) {
     const alreadyExists = directories.some((dir) => dir.path === requiredDir.path);
@@ -123,10 +116,25 @@ function withRequiredRootDirectories(data: FileSystemData): FileSystemData {
     }
   }
 
-  return {
-    ...data,
-    directories,
-  };
+  return { directories, files: data?.files ?? [] };
+}
+
+function createDefaultItems(
+  data: FileSystemData
+): Record<string, FileSystemItem> {
+  const now = Date.now();
+  return Object.fromEntries(
+    [...data.directories, ...data.files].map(({ content: _content, ...item }) => [
+      item.path,
+      {
+        ...item,
+        status: "active" as const,
+        uuid: item.isDirectory ? undefined : uuidv4(),
+        createdAt: now,
+        modifiedAt: now,
+      },
+    ])
+  );
 }
 
 /**
@@ -138,13 +146,12 @@ export function preloadFileSystemData(): void {
   if (preloadStarted) return;
   preloadStarted = true;
   
-  // Start fetching both JSON files in parallel (non-blocking)
+  // Start fetching the default file list (non-blocking)
   loadDefaultFiles();
-  loadDefaultApplets();
 }
 
 // Function to load default files from JSON (with caching)
-async function loadDefaultFiles(): Promise<FileSystemData> {
+async function loadDefaultFiles(): Promise<FileSystemData | null> {
   // Return cached data immediately if available
   if (cachedFileSystemData) {
     return cachedFileSystemData;
@@ -167,48 +174,13 @@ async function loadDefaultFiles(): Promise<FileSystemData> {
       return cachedFileSystemData;
     } catch (err) {
       console.error("Failed to load filesystem.json", err);
-      return { directories: [], files: [] };
+      return null;
     } finally {
       fileSystemDataPromise = null;
     }
   })();
   
   return fileSystemDataPromise;
-}
-
-// Function to load default applets from JSON (with caching)
-async function loadDefaultApplets(): Promise<{
-  applets: FileSystemItemData[];
-}> {
-  // Return cached data immediately if available
-  if (cachedAppletsData) {
-    return cachedAppletsData;
-  }
-  
-  // Return existing promise if fetch is in progress (deduplication)
-  if (appletsDataPromise) {
-    return appletsDataPromise;
-  }
-  
-  // Start new fetch
-  appletsDataPromise = (async () => {
-    try {
-      const res = await abortableFetch("/data/applets.json", {
-        timeout: 15000,
-        retry: { maxAttempts: 2, initialDelayMs: 500 },
-      });
-      const data = await res.json();
-      cachedAppletsData = { applets: data.applets || [] };
-      return cachedAppletsData;
-    } catch (err) {
-      console.error("Failed to load applets.json", err);
-      return { applets: [] };
-    } finally {
-      appletsDataPromise = null;
-    }
-  })();
-  
-  return appletsDataPromise;
 }
 
 // Helper function to get parent path
@@ -265,191 +237,67 @@ const ensurePathQueryCache = (items: Record<string, FileSystemItem>) => {
   }
 };
 
-// Track files pending lazy load (path -> FileSystemItemData)
-const pendingLazyLoadFiles = new Map<string, FileSystemItemData>();
-
-// Track which UUIDs are currently being loaded (to prevent duplicate fetches)
-const loadingAssets = new Set<string>();
+// Fetches in progress, so opening the same file twice only downloads it once
+const loadingAssets = new Map<string, Promise<boolean>>();
 
 /**
- * Register files for lazy loading - content will be fetched on-demand
- * when the file is actually opened, not during initialization.
- */
-function registerFilesForLazyLoad(
-  files: FileSystemItemData[],
-  items: Record<string, FileSystemItem>
-) {
-  for (const file of files) {
-    const meta = items[file.path];
-    if (!meta?.uuid) continue;
-    // Only register files that have assetPath (binary assets that need fetching)
-    if (file.assetPath) {
-      pendingLazyLoadFiles.set(file.path, file);
-    }
-  }
-}
-
-/**
- * Load content for a specific file on-demand (lazy loading).
- * Call this when a file is opened to ensure its content is in IndexedDB.
- * Returns true if content was loaded (or already exists), false on error.
+ * Make sure a file's content is in IndexedDB, fetching bundled defaults the
+ * first time they are needed. The item remembers its asset, so this also works
+ * after the file was renamed, moved or restored from the Trash.
+ * Returns false when there is no content to be had.
  */
 export async function ensureFileContentLoaded(
   filePath: string,
-  uuid: string,
-  options: { forceReload?: boolean } = {}
+  uuid: string
 ): Promise<boolean> {
-  const storeName = filePath.startsWith("/Documents/")
-    ? STORES.DOCUMENTS
-    : filePath.startsWith("/Images/")
-    ? STORES.IMAGES
-    : filePath.startsWith("/Books/")
-    ? STORES.BOOKS
-    : filePath.startsWith("/Applets/")
-    ? STORES.APPLETS
-    : null;
+  const inProgress = loadingAssets.get(uuid);
+  if (inProgress) return inProgress;
+
+  const loading = loadFileContentOnce(filePath, uuid)
+    .catch((err) => {
+      console.error(`[FilesStore] Error loading content for ${filePath}:`, err);
+      return false;
+    })
+    .finally(() => loadingAssets.delete(uuid));
+  loadingAssets.set(uuid, loading);
+  return loading;
+}
+
+async function loadFileContentOnce(
+  filePath: string,
+  uuid: string
+): Promise<boolean> {
+  const item = useFilesStore.getState().items[filePath];
+  const storeName = getStoreForFile(filePath, item);
   if (!storeName) return false;
+  if (await loadFileContent(uuid, storeName)) return true;
 
-  // Prevent duplicate concurrent loads
-  if (loadingAssets.has(uuid) && !options.forceReload) {
-    // Wait for existing load to complete
-    await new Promise((resolve) => {
-      const checkComplete = () => {
-        if (!loadingAssets.has(uuid)) {
-          resolve(true);
-        } else {
-          setTimeout(checkComplete, 50);
-        }
-      };
-      checkComplete();
-    });
-    
-    // Bug fix: After waiting, verify content was actually loaded by checking IndexedDB
-    // The first request might have failed, so we need to verify
-    try {
-      const db = await ensureIndexedDBInitialized();
-      try {
-        const exists = await new Promise<boolean>((resolve) => {
-          const tx = db.transaction(storeName, "readonly");
-          const store = tx.objectStore(storeName);
-          const req = store.get(uuid);
-          req.onsuccess = () => resolve(!!req.result);
-          req.onerror = () => resolve(false);
-        });
-        return exists;
-      } finally {
-        db.close();
-      }
-    } catch {
-      return false;
-    }
-  }
+  const assetPath =
+    item?.assetPath ??
+    (await loadDefaultFiles())?.files.find((file) => file.path === filePath)
+      ?.assetPath;
+  if (!assetPath) return false;
 
-  let db: IDBDatabase | null = null;
-  
-  try {
-    db = await ensureIndexedDBInitialized();
-    
-    if (!options.forceReload) {
-      // Check if content already exists in IndexedDB
-      const existing = await new Promise<StoredContent | undefined>((resolve) => {
-        const tx = db!.transaction(storeName, "readonly");
-        const store = tx.objectStore(storeName);
-        const req = store.get(uuid);
-        req.onsuccess = () => resolve(req.result as StoredContent | undefined);
-        req.onerror = () => resolve(undefined);
-      });
-      
-      if (existing) {
-        return true;
-      }
-    }
-
-    // Check if this file has pending lazy load data. Force reloads are used to
-    // recover from browser-specific persisted binary read failures, so they must
-    // be able to find the default asset even after the first lazy load removed
-    // it from the pending map.
-    let pendingFile = pendingLazyLoadFiles.get(filePath);
-    if (!pendingFile?.assetPath && options.forceReload) {
-      const data = await loadDefaultFiles();
-      pendingFile = data.files.find((file) => file.path === filePath);
-      if (pendingFile?.assetPath) {
-        pendingLazyLoadFiles.set(filePath, pendingFile);
-      }
-    }
-    if (!pendingFile?.assetPath) {
-      return false;
-    }
-
-    // Mark as loading
-    loadingAssets.add(uuid);
-
-    try {
-      // Fetch the asset
-      const resp = await abortableFetch(pendingFile.assetPath, {
-        timeout: 20000,
-        retry: { maxAttempts: 2, initialDelayMs: 500 },
-      });
-      
-      const content =
-        storeName === STORES.BOOKS ? await resp.arrayBuffer() : await resp.blob();
-      
-      // Save to IndexedDB
-      await new Promise<void>((resolve, reject) => {
-        const tx = db!.transaction(storeName, "readwrite");
-        const store = tx.objectStore(storeName);
-        const putReq = store.put(
-          { name: pendingFile.name, content } as StoredContent,
-          uuid
-        );
-        putReq.onsuccess = () => resolve();
-        putReq.onerror = () => reject(putReq.error);
-      });
-
-      // Remove from pending once successfully loaded
-      pendingLazyLoadFiles.delete(filePath);
-      
-      return true;
-    } finally {
-      loadingAssets.delete(uuid);
-    }
-  } catch (err) {
-    console.error(`[FilesStore] Error loading content for ${filePath}:`, err);
-    loadingAssets.delete(uuid);
-    return false;
-  } finally {
-    // Bug fix: Ensure db is always closed, even on errors
-    if (db) {
-      db.close();
-    }
-  }
+  const response = await abortableFetch(assetPath, {
+    timeout: 20000,
+    retry: { maxAttempts: 2, initialDelayMs: 500 },
+  });
+  await saveFileContent(
+    uuid,
+    item?.name ?? filePath.split("/").pop() ?? filePath,
+    await response.blob(),
+    storeName
+  );
+  return true;
 }
 
 // Save default file contents into IndexedDB using generated UUIDs
-// Optimized: Only saves text content immediately, defers binary assets for lazy loading
+// Only text is saved right away; binary assets are fetched when first opened
 async function saveDefaultContents(
   files: FileSystemItemData[],
-  items: Record<string, FileSystemItem>,
-  options: { lazyLoadAssets?: boolean } = { lazyLoadAssets: true }
+  items: Record<string, FileSystemItem>
 ) {
-  const textFiles: FileSystemItemData[] = [];
-  const assetFiles: FileSystemItemData[] = [];
-  
-  // Separate text files (immediate) from asset files (lazy)
-  for (const file of files) {
-    if (file.content) {
-      textFiles.push(file);
-    } else if (file.assetPath) {
-      assetFiles.push(file);
-    }
-  }
-  
-  // Register asset files for lazy loading
-  if (options.lazyLoadAssets && assetFiles.length > 0) {
-    registerFilesForLazyLoad(assetFiles, items);
-  }
-  
-  // Only process text files immediately (they're small and already in JSON)
+  const textFiles = files.filter((file) => file.content);
   if (textFiles.length === 0) return;
   
   let db: IDBDatabase | null = null;
@@ -465,13 +313,7 @@ async function saveDefaultContents(
       const uuid = meta?.uuid;
       if (!uuid) continue;
 
-      const storeName = file.path.startsWith("/Documents/")
-        ? STORES.DOCUMENTS
-        : file.path.startsWith("/Images/")
-        ? STORES.IMAGES
-        : file.path.startsWith("/Applets/")
-        ? STORES.APPLETS
-        : null;
+      const storeName = getStoreForFile(file.path, file);
       if (!storeName) continue;
 
       if (!filesByStore.has(storeName)) {
@@ -537,180 +379,157 @@ async function saveDefaultContents(
 // Function to generate an empty initial state (just for typing)
 const getEmptyFileSystemState = (): Record<string, FileSystemItem> => ({});
 
-const STORE_VERSION = 14; // Add Meditations as a default Books EPUB
+const STORE_VERSION = 17; // Remember which desktop shortcuts were offered
 const STORE_NAME = "ryos:files";
 
-const DEFAULT_MEDITATIONS_BOOK_PATH = "/Books/Meditations - Marcus Aurelius.epub";
-const DEFAULT_MEDITATIONS_BOOK_NAME = "Meditations - Marcus Aurelius.epub";
-const DEFAULT_MEDITATIONS_BOOK_SIZE = 1378157;
+const REMOVED_ROOT_FOLDERS = ["/Music", "/Videos", "/Sites", "/Applets", "/Books"];
 
-const DEFAULT_APPLICATIONS_FOLDER_ALIAS_NAME = "Applications";
-
-/** Hide bulk default app shortcuts on these themes (sparse desktop). */
-const THEMES_WITH_SPARSE_DEFAULT_DESKTOP_SHORTCUTS: OsThemeId[] = [
-  "macosx",
-  "system7",
-  "xp",
-  "win98",
-];
-
-/** Extra desktop icons on System 7 only (after iPod); still hidden on macosx / Windows themes. */
-const SYSTEM7_PROMINENT_DESKTOP_APP_IDS: readonly string[] = [
-  "chats",
-  "internet-explorer",
-  "karaoke",
-];
-const SYSTEM7_PROMINENT_DESKTOP_APP_ID_SET = new Set<string>(
-  SYSTEM7_PROMINENT_DESKTOP_APP_IDS
-);
-
-const THEMES_HIDE_SYSTEM7_PROMINENT_DESKTOP_APPS: OsThemeId[] = [
-  "macosx",
-  "xp",
-  "win98",
-];
-
-/** Applet Store default: visible on macosx; hidden on other themes (Applications shortcut there). */
-const THEMES_HIDE_DEFAULT_APPLET_STORE_DESKTOP_SHORTCUT: OsThemeId[] = [
-  "system7",
-  "xp",
-  "win98",
-];
-
-/** Default /Applications folder shortcut: non-macosx themes only. */
-const THEMES_HIDE_DEFAULT_APPLICATIONS_FOLDER_DESKTOP_SHORTCUT: OsThemeId[] = [
-  "macosx",
-];
-
-/** v12: Applet Store vs Applications folder default desktop shortcut visibility */
-function migrateV12DesktopDefaultShortcuts(
-  items: Record<string, FileSystemItem>,
-  now: number
-): Record<string, FileSystemItem> {
-  const newState = { ...items };
-  for (const path in newState) {
-    const oldItem = newState[path];
-    const onDesktop =
-      oldItem.status === "active" && getParentPath(oldItem.path) === "/Desktop";
-
-    if (
-      onDesktop &&
-      oldItem.aliasType === "app" &&
-      oldItem.aliasTarget === "applet-viewer"
-    ) {
-      newState[path] = {
-        ...oldItem,
-        hiddenOnThemes: [...THEMES_HIDE_DEFAULT_APPLET_STORE_DESKTOP_SHORTCUT],
-        modifiedAt: oldItem.modifiedAt || now,
-      };
-      continue;
-    }
-
-    if (
-      onDesktop &&
-      oldItem.aliasType === "file" &&
-      oldItem.aliasTarget === "/Applications"
-    ) {
-      newState[path] = {
-        ...oldItem,
-        hiddenOnThemes: [
-          ...THEMES_HIDE_DEFAULT_APPLICATIONS_FOLDER_DESKTOP_SHORTCUT,
-        ],
-        modifiedAt: oldItem.modifiedAt || now,
-      };
-    }
-  }
-  return newState;
+/** The EPUB that older builds put in every library, as opposed to a visitor's own file. */
+function isRemovedDefaultBook(path: string, item: FileSystemItem): boolean {
+  return (
+    path === "/Books/Meditations - Marcus Aurelius.epub" &&
+    item.size === 1378157
+  );
 }
 
-/** v13: Chats, IE, Karaoke visible on System 7 desktop (not hidden with other bulk apps). */
-function migrateV13System7ProminentDesktopApps(
-  items: Record<string, FileSystemItem>,
-  now: number
+/**
+ * v15/v16: drop entries that belong to removed apps. Folders that still hold
+ * the user's own files, active or trashed, are kept as ordinary folders.
+ */
+export function dropRemovedAppItems(
+  items: Record<string, FileSystemItem>
 ): Record<string, FileSystemItem> {
-  const newState = { ...items };
-  const want = THEMES_HIDE_SYSTEM7_PROMINENT_DESKTOP_APPS;
-  const sparse = THEMES_WITH_SPARSE_DEFAULT_DESKTOP_SHORTCUTS;
-
-  for (const path in newState) {
-    const oldItem = newState[path];
-    if (
-      oldItem.status !== "active" ||
-      getParentPath(oldItem.path) !== "/Desktop" ||
-      oldItem.aliasType !== "app" ||
-      !oldItem.aliasTarget ||
-      !SYSTEM7_PROMINENT_DESKTOP_APP_ID_SET.has(oldItem.aliasTarget)
-    ) {
-      continue;
+  const kept = Object.entries(items).filter(([path, item]) => {
+    if (isRemovedDefaultBook(path, item)) return false;
+    if (item.aliasType === "app" && !resolveAppId(item.aliasTarget ?? "")) {
+      return false;
     }
-    const h = oldItem.hiddenOnThemes;
-    const hiddenThemeSet = new Set(h || []);
-    const looksLikeFullSparse =
-      h?.length === sparse.length && sparse.every((t) => hiddenThemeSet.has(t));
-    const missingProminentHides =
-      !h?.length || want.some((theme) => !hiddenThemeSet.has(theme));
-    const wronglyHidesOnSystem7 = hiddenThemeSet.has("system7");
-    if (looksLikeFullSparse || missingProminentHides || wronglyHidesOnSystem7) {
-      newState[path] = {
-        ...oldItem,
-        hiddenOnThemes: [...want],
-        modifiedAt: oldItem.modifiedAt || now,
-      };
+    const hiddenOnThemes = (item as { hiddenOnThemes?: string[] })
+      .hiddenOnThemes;
+    return !hiddenOnThemes?.includes("macosx");
+  });
+
+  const result = Object.fromEntries(kept);
+  for (const folder of REMOVED_ROOT_FOLDERS) {
+    const item = result[folder];
+    if (!item) continue;
+    if (kept.some(([path]) => path.startsWith(`${folder}/`))) {
+      result[folder] = { ...item, type: "directory" };
+    } else {
+      delete result[folder];
     }
   }
-  return newState;
+  return result;
 }
 
-/** v14: add the default Meditations EPUB to existing loaded libraries once. */
-function migrateV14DefaultMeditationsBook(
-  items: Record<string, FileSystemItem>,
-  libraryState: LibraryState | undefined,
-  now: number
-): Record<string, FileSystemItem> {
-  if (libraryState === "cleared" || items[DEFAULT_MEDITATIONS_BOOK_PATH]) {
-    return items;
-  }
+type PersistedFiles = {
+  items: Record<string, FileSystemItem>;
+  libraryState?: LibraryState;
+};
 
-  const booksDir = items["/Books"];
-  if (booksDir?.status === "trashed") {
-    return items;
-  }
+function migrateBeforeV8(
+  persistedState: unknown,
+  version: number
+): PersistedFiles {
+  if (version < 5) {
+    const oldState = persistedState as {
+      items: Record<string, FileSystemItem>;
+      libraryState?: LibraryState;
+    };
+    const newState: Record<string, FileSystemItem> = {};
 
-  const newState = { ...items };
-  if (!booksDir) {
-    newState["/Books"] = {
-      path: "/Books",
-      name: "Books",
-      isDirectory: true,
-      type: "directory",
-      icon: "/icons/default/books-folder.png",
-      status: "active",
-      createdAt: now,
-      modifiedAt: now,
+    for (const path in oldState.items) {
+      const oldItem = oldState.items[path];
+      newState[path] = {
+        ...oldItem,
+        status: oldItem.status || "active", // Add default status
+        // Add UUID for files that don't have one
+        uuid:
+          !oldItem.isDirectory && !oldItem.uuid ? uuidv4() : oldItem.uuid,
+      };
+    }
+    // Ensure /Trash exists with active status
+    if (!newState["/Trash"]) {
+      newState["/Trash"] = {
+        path: "/Trash",
+        name: "Trash",
+        isDirectory: true,
+        type: "directory",
+        icon: "/icons/trash-empty.png",
+        status: "active",
+      };
+    }
+
+    // IMPORTANT: For migrations from older versions without libraryState,
+    // we should assume the library is already loaded if there are ANY items
+    // (including just the Trash directory). This prevents accidental re-initialization
+    // that would override user data with defaults.
+    const hasAnyItems = Object.keys(newState).length > 0;
+
+    return {
+      items: newState,
+      libraryState: (oldState.libraryState ||
+        (hasAnyItems ? "loaded" : "uninitialized")) as LibraryState,
     };
   }
 
-  newState[DEFAULT_MEDITATIONS_BOOK_PATH] = {
-    path: DEFAULT_MEDITATIONS_BOOK_PATH,
-    name: DEFAULT_MEDITATIONS_BOOK_NAME,
-    isDirectory: false,
-    type: "epub",
-    icon: "/icons/default/books.png",
-    status: "active",
-    uuid: uuidv4(),
-    size: DEFAULT_MEDITATIONS_BOOK_SIZE,
-    createdAt: now,
-    modifiedAt: now,
-  };
+  if (version < 6) {
+    const oldState = persistedState as {
+      items: Record<string, FileSystemItem>;
+      libraryState?: LibraryState;
+    };
+    const newState: Record<string, FileSystemItem> = {};
+    const now = Date.now();
 
-  return newState;
+    for (const path in oldState.items) {
+      const oldItem = oldState.items[path];
+      newState[path] = {
+        ...oldItem,
+        // Add timestamps to existing items
+        createdAt: oldItem.createdAt || oldItem.deletedAt || now,
+        modifiedAt: oldItem.modifiedAt || oldItem.deletedAt || now,
+      };
+    }
+
+    return {
+      items: newState,
+      libraryState: oldState.libraryState || "loaded",
+    };
+  }
+
+  if (version < 7) {
+    const oldState = persistedState as {
+      items: Record<string, FileSystemItem>;
+      libraryState?: LibraryState;
+    };
+    const newState: Record<string, FileSystemItem> = {};
+
+    for (const path in oldState.items) {
+      const oldItem = oldState.items[path];
+      newState[path] = {
+        ...oldItem,
+        // Size will be updated on next save for existing files
+        size: oldItem.size || undefined,
+      };
+    }
+
+    return {
+      items: newState,
+      libraryState: oldState.libraryState || "loaded",
+    };
+  }
+
+  return persistedState as PersistedFiles;
 }
 
-const initialFilesData: FilesStoreState = {
+const initialFilesData: Pick<
+  FilesStoreState,
+  "items" | "libraryState" | "offeredShortcuts"
+> = {
   items: getEmptyFileSystemState(),
   libraryState: "uninitialized",
-  // ... actions will be defined below
-} as FilesStoreState;
+  offeredShortcuts: [],
+};
 
 export const useFilesStore = create<FilesStoreState>()(
   persist(
@@ -729,9 +548,6 @@ export const useFilesStore = create<FilesStoreState>()(
           createdAt: itemData.createdAt || now,
           modifiedAt: itemData.modifiedAt || now,
         };
-        useCloudSyncStore
-          .getState()
-          .clearDeletedKeys("fileMetadataPaths", [newItem.path]);
         debug(`[FilesStore:addItem] Attempting to add:`, newItem); // Log item being added
         set((state) => {
           const parentPath = getParentPath(newItem.path);
@@ -760,10 +576,6 @@ export const useFilesStore = create<FilesStoreState>()(
               uuid: existingItem.uuid || newItem.uuid, // Preserve existing UUID
               createdAt: existingItem.createdAt || newItem.createdAt, // Preserve original creation time
               modifiedAt: newItem.modifiedAt || now, // Always update modification time
-              // Preserve shareId and createdBy - use nullish coalescing to only fall back if undefined/null
-              shareId: newItem.shareId ?? existingItem.shareId,
-              createdBy: newItem.createdBy ?? existingItem.createdBy,
-              storeCreatedAt: newItem.storeCreatedAt ?? existingItem.storeCreatedAt,
             };
 
             return {
@@ -860,7 +672,6 @@ export const useFilesStore = create<FilesStoreState>()(
       },
 
       restoreItem: (path) => {
-        useCloudSyncStore.getState().clearDeletedKeys("fileMetadataPaths", [path]);
         set((state) => {
           const itemToRestore = state.items[path];
           if (!itemToRestore || itemToRestore.status !== "trashed") {
@@ -872,6 +683,15 @@ export const useFilesStore = create<FilesStoreState>()(
 
           const newItems = { ...state.items };
           const itemsToRestore = [path];
+
+          // A file from a trashed folder needs its folder back to be visible
+          for (
+            let folder = getParentPath(path);
+            newItems[folder]?.status === "trashed";
+            folder = getParentPath(folder)
+          ) {
+            itemsToRestore.push(folder);
+          }
 
           // If it's a directory, find all children marked as trashed *within this original path*
           if (itemToRestore.isDirectory) {
@@ -916,12 +736,6 @@ export const useFilesStore = create<FilesStoreState>()(
 
       emptyTrash: () => {
         const trashedItems = get().getTrashItems();
-        useCloudSyncStore
-          .getState()
-          .markDeletedKeys(
-            "fileMetadataPaths",
-            trashedItems.map((item) => item.path)
-          );
         const contentUUIDsToDelete: string[] = [];
         trashedItems.forEach((item) => {
           get().removeItem(item.path, true); // Call internal remove with permanent flag
@@ -933,7 +747,6 @@ export const useFilesStore = create<FilesStoreState>()(
       },
 
       renameItem: (oldPath, newPath, newName) => {
-        useCloudSyncStore.getState().clearDeletedKeys("fileMetadataPaths", [newPath]);
         set((state) => {
           const itemToRename = state.items[oldPath];
           // Only allow renaming active items
@@ -981,9 +794,6 @@ export const useFilesStore = create<FilesStoreState>()(
       },
 
       moveItem: (sourcePath, destinationPath) => {
-        useCloudSyncStore
-          .getState()
-          .clearDeletedKeys("fileMetadataPaths", [destinationPath]);
         let success = false;
         set((state) => {
           const sourceItem = state.items[sourcePath];
@@ -1070,28 +880,6 @@ export const useFilesStore = create<FilesStoreState>()(
 
       getItem: (path) => get().items[path],
 
-      updateItemMetadata: (path, updates) => {
-        set((state) => {
-          const existingItem = state.items[path];
-          if (!existingItem) {
-            console.warn(
-              `[FilesStore] Cannot update metadata. Path "${path}" does not exist.`
-            );
-            return state;
-          }
-          return {
-            items: {
-              ...state.items,
-              [path]: {
-                ...existingItem,
-                ...updates,
-                modifiedAt: Date.now(),
-              },
-            },
-          };
-        });
-      },
-
       getTrashItems: () => {
         const currentItems = get().items;
         ensurePathQueryCache(currentItems);
@@ -1119,7 +907,7 @@ export const useFilesStore = create<FilesStoreState>()(
             // For apps, don't set icon here - let Desktop component resolve it via getAppIconPath
             icon = undefined;
           } else {
-            // For files/applets, get from the file system
+            // For files, get from the file system
             originalItem = state.items[targetPath];
             if (originalItem) {
               icon = originalItem.icon;
@@ -1183,103 +971,22 @@ export const useFilesStore = create<FilesStoreState>()(
         });
       },
 
-      clearLibrary: () =>
-        set({
-          items: getEmptyFileSystemState(),
-          libraryState: "cleared",
-        }),
-
-      resetLibrary: async () => {
-        const data = withRequiredRootDirectories(await loadDefaultFiles());
-        const newItems: Record<string, FileSystemItem> = {};
-        const now = Date.now();
-
-        // Add directories
-        data.directories.forEach((dir) => {
-          newItems[dir.path] = {
-            ...dir,
-            status: "active",
-            createdAt: now,
-            modifiedAt: now,
-          };
-        });
-
-        // Add files
-        data.files.forEach((file) => {
-          newItems[file.path] = {
-            ...file,
-            status: "active",
-            // Generate UUID for files (not directories)
-            uuid: uuidv4(),
-            createdAt: now,
-            modifiedAt: now,
-          };
-        });
-
-        set({
-          items: newItems,
-          libraryState: "loaded",
-        });
-
-        await saveDefaultContents(data.files, newItems);
-      },
-
       initializeLibrary: async () => {
-        const current = get();
-        // Only initialize if the library is in uninitialized state
-        if (current.libraryState === "uninitialized") {
-          const data = await loadDefaultFiles();
-          const normalizedData = withRequiredRootDirectories(data);
-          const appletsData = await loadDefaultApplets();
-          const newItems: Record<string, FileSystemItem> = {};
-          const now = Date.now();
+        if (get().libraryState !== "uninitialized") return;
 
-          // Add directories
-          normalizedData.directories.forEach((dir) => {
-            newItems[dir.path] = {
-              ...dir,
-              status: "active",
-              createdAt: now,
-              modifiedAt: now,
-            };
-          });
+        const loaded = await loadDefaultFiles();
+        const data = withRequiredRootDirectories(loaded);
+        // Anything saved while the defaults were loading wins over them
+        const items = { ...createDefaultItems(data), ...get().items };
 
-          // Add files
-          normalizedData.files.forEach((file) => {
-            newItems[file.path] = {
-              ...file,
-              status: "active",
-              // Generate UUID for files (not directories)
-              uuid: uuidv4(),
-              createdAt: now,
-              modifiedAt: now,
-            };
-          });
+        // Without the defaults, stay uninitialized so the next start retries
+        set({ items, libraryState: loaded ? "loaded" : get().libraryState });
+        if (!loaded) return;
 
-          // Add applets
-          appletsData.applets.forEach((applet) => {
-            newItems[applet.path] = {
-              ...applet,
-              status: "active",
-              // Generate UUID for applets
-              uuid: uuidv4(),
-              createdAt: now,
-              modifiedAt: now,
-            };
-          });
+        await saveDefaultContents(data.files, items);
 
-          set({
-            items: newItems,
-            libraryState: "loaded",
-          });
-
-          // Save default contents for both files and applets
-          await saveDefaultContents(normalizedData.files, newItems);
-          await saveDefaultContents(appletsData.applets, newItems);
-
-          // Create default desktop shortcuts after directories are set up
-          await get().ensureDefaultDesktopShortcuts();
-        }
+        // Create default desktop shortcuts after directories are set up
+        await get().ensureDefaultDesktopShortcuts();
       },
 
       syncRootDirectoriesFromDefaults: async () => {
@@ -1349,17 +1056,6 @@ export const useFilesStore = create<FilesStoreState>()(
             (item) => item.status === "trashed"
           );
 
-          const hasActiveApplicationsFolderShortcut = desktopItems.some(
-            (item) =>
-              item.aliasType === "file" && item.aliasTarget === "/Applications"
-          );
-          const hasTrashedApplicationsFolderShortcut = trashedItems.some(
-            (item) =>
-              item.aliasType === "file" &&
-              item.aliasTarget === "/Applications" &&
-              item.originalPath?.startsWith("/Desktop/")
-          );
-
           // Process all apps in registry except Finder and Control Panels
           // Use lightweight app data to avoid importing heavy component registry
           const apps = getAppBasicInfoList().filter(
@@ -1370,7 +1066,6 @@ export const useFilesStore = create<FilesStoreState>()(
           const shortcutsToCreate: Array<{
             appId: string;
             appName: string;
-            hiddenOnThemes: string[];
           }> = [];
 
           for (const app of apps) {
@@ -1387,55 +1082,23 @@ export const useFilesStore = create<FilesStoreState>()(
                 item.originalPath?.startsWith("/Desktop/")
             );
 
-            if (!hasActiveShortcut && !hasTrashedShortcut) {
-              let hiddenOnThemes: OsThemeId[] = [];
-              if (appId !== "ipod") {
-                if (appId === "applet-viewer") {
-                  hiddenOnThemes = [
-                    ...THEMES_HIDE_DEFAULT_APPLET_STORE_DESKTOP_SHORTCUT,
-                  ];
-                } else if (SYSTEM7_PROMINENT_DESKTOP_APP_ID_SET.has(appId)) {
-                  hiddenOnThemes = [
-                    ...THEMES_HIDE_SYSTEM7_PROMINENT_DESKTOP_APPS,
-                  ];
-                } else {
-                  hiddenOnThemes = [
-                    ...THEMES_WITH_SPARSE_DEFAULT_DESKTOP_SHORTCUTS,
-                  ];
-                }
-              }
-
+            if (
+              !hasActiveShortcut &&
+              !hasTrashedShortcut &&
+              !state.offeredShortcuts.includes(appId)
+            ) {
               shortcutsToCreate.push({
                 appId,
                 appName: app.name,
-                hiddenOnThemes,
               });
             }
           }
 
-          const needsApplicationsFolderShortcut =
-            !hasActiveApplicationsFolderShortcut &&
-            !hasTrashedApplicationsFolderShortcut;
-
           // Batch create all shortcuts in a single state update
-          if (shortcutsToCreate.length > 0 || needsApplicationsFolderShortcut) {
+          if (shortcutsToCreate.length > 0) {
             set((currentState) => {
               const newItems = { ...currentState.items };
               const now = Date.now();
-
-              const allocateUniqueDesktopPath = (displayName: string): string => {
-                const basePath = `/Desktop/${displayName}`;
-                let finalPath = basePath;
-                let counter = 1;
-                while (
-                  newItems[finalPath] &&
-                  newItems[finalPath].status === "active"
-                ) {
-                  finalPath = `/Desktop/${displayName} ${counter}`;
-                  counter++;
-                }
-                return finalPath;
-              };
 
               for (const shortcut of shortcutsToCreate) {
                 const aliasPath = `/Desktop/${shortcut.appName}`;
@@ -1460,133 +1123,18 @@ export const useFilesStore = create<FilesStoreState>()(
                   status: "active",
                   createdAt: now,
                   modifiedAt: now,
-                  hiddenOnThemes:
-                    shortcut.hiddenOnThemes.length > 0
-                      ? (shortcut.hiddenOnThemes as OsThemeId[])
-                      : undefined,
                 };
 
                 newItems[finalAliasPath] = aliasItem;
-              }
-
-              if (needsApplicationsFolderShortcut) {
-                const finalPath = allocateUniqueDesktopPath(
-                  DEFAULT_APPLICATIONS_FOLDER_ALIAS_NAME
-                );
-                newItems[finalPath] = {
-                  path: finalPath,
-                  name:
-                    finalPath.split("/").pop() ||
-                    DEFAULT_APPLICATIONS_FOLDER_ALIAS_NAME,
-                  isDirectory: false,
-                  icon: "/icons/default/applications.png",
-                  type: "alias",
-                  aliasTarget: "/Applications",
-                  aliasType: "file",
-                  status: "active",
-                  createdAt: now,
-                  modifiedAt: now,
-                  hiddenOnThemes: [
-                    ...THEMES_HIDE_DEFAULT_APPLICATIONS_FOLDER_DESKTOP_SHORTCUT,
-                  ],
-                };
               }
 
               return { items: newItems };
             });
           }
 
-          // Fix existing defaults (e.g. persisted before theme-specific metadata)
-          set((s) => {
-            const items = { ...s.items };
-            let changed = false;
-            const now = Date.now();
-            const wantAppletHidden = THEMES_HIDE_DEFAULT_APPLET_STORE_DESKTOP_SHORTCUT;
-            const wantApplicationsHidden =
-              THEMES_HIDE_DEFAULT_APPLICATIONS_FOLDER_DESKTOP_SHORTCUT;
-            const wantSystem7ProminentHidden =
-              THEMES_HIDE_SYSTEM7_PROMINENT_DESKTOP_APPS;
-            const sparseThemes = THEMES_WITH_SPARSE_DEFAULT_DESKTOP_SHORTCUTS;
-
-            for (const path of Object.keys(items)) {
-              const item = items[path];
-              if (
-                item.status !== "active" ||
-                getParentPath(item.path) !== "/Desktop"
-              ) {
-                continue;
-              }
-              if (
-                item.aliasType === "app" &&
-                item.aliasTarget === "applet-viewer"
-              ) {
-                const h = item.hiddenOnThemes;
-                const hiddenThemeSet = new Set(h || []);
-                const wronglyMacosxOnly =
-                  h?.length === 1 && h[0] === "macosx";
-                const missingNonMacosxHides =
-                  !h?.length ||
-                  wantAppletHidden.some((theme) => !hiddenThemeSet.has(theme));
-                if (wronglyMacosxOnly || missingNonMacosxHides) {
-                  items[path] = {
-                    ...item,
-                    hiddenOnThemes: [...wantAppletHidden],
-                    modifiedAt: item.modifiedAt || now,
-                  };
-                  changed = true;
-                }
-              }
-              if (
-                item.aliasType === "file" &&
-                item.aliasTarget === "/Applications"
-              ) {
-                const h = item.hiddenOnThemes;
-                const hiddenThemeSet = new Set(h || []);
-                const needsApplicationsHideFix =
-                  !h?.length ||
-                  h.length !== wantApplicationsHidden.length ||
-                  wantApplicationsHidden.some((theme) => !hiddenThemeSet.has(theme));
-                if (needsApplicationsHideFix) {
-                  items[path] = {
-                    ...item,
-                    hiddenOnThemes: [...wantApplicationsHidden],
-                    modifiedAt: item.modifiedAt || now,
-                  };
-                  changed = true;
-                }
-              }
-              if (
-                item.aliasType === "app" &&
-                item.aliasTarget &&
-                SYSTEM7_PROMINENT_DESKTOP_APP_ID_SET.has(item.aliasTarget)
-              ) {
-                const h = item.hiddenOnThemes;
-                const hiddenThemeSet = new Set(h || []);
-                const looksLikeFullSparse =
-                  h?.length === sparseThemes.length &&
-                  sparseThemes.every((t) => hiddenThemeSet.has(t));
-                const missingProminentHides =
-                  !h?.length ||
-                  wantSystem7ProminentHidden.some(
-                    (theme) => !hiddenThemeSet.has(theme)
-                  );
-                const wronglyHidesOnSystem7 = hiddenThemeSet.has("system7");
-                if (
-                  looksLikeFullSparse ||
-                  missingProminentHides ||
-                  wronglyHidesOnSystem7
-                ) {
-                  items[path] = {
-                    ...item,
-                    hiddenOnThemes: [...wantSystem7ProminentHidden],
-                    modifiedAt: item.modifiedAt || now,
-                  };
-                  changed = true;
-                }
-              }
-            }
-            return changed ? { items } : s;
-          });
+          if (apps.some((app) => !state.offeredShortcuts.includes(app.id))) {
+            set({ offeredShortcuts: apps.map((app) => app.id) });
+          }
         } catch (err) {
           console.error("[FilesStore] Failed to ensure default desktop shortcuts:", err);
         }
@@ -1596,6 +1144,7 @@ export const useFilesStore = create<FilesStoreState>()(
         set({
           items: getEmptyFileSystemState(),
           libraryState: "uninitialized",
+          offeredShortcuts: [],
         }),
     }),
     {
@@ -1608,197 +1157,16 @@ export const useFilesStore = create<FilesStoreState>()(
       partialize: (state) => ({
         items: state.items, // Persist the entire file structure
         libraryState: state.libraryState,
+        offeredShortcuts: state.offeredShortcuts,
       }),
       migrate: (persistedState: unknown, version: number) => {
-        if (version < 5) {
-          const oldState = persistedState as {
-            items: Record<string, FileSystemItem>;
-            libraryState?: LibraryState;
-          };
-          const newState: Record<string, FileSystemItem> = {};
-
-          for (const path in oldState.items) {
-            const oldItem = oldState.items[path];
-            newState[path] = {
-              ...oldItem,
-              status: oldItem.status || "active", // Add default status
-              // Add UUID for files that don't have one
-              uuid:
-                !oldItem.isDirectory && !oldItem.uuid ? uuidv4() : oldItem.uuid,
-            };
-          }
-          // Ensure /Trash exists with active status
-          if (!newState["/Trash"]) {
-            newState["/Trash"] = {
-              path: "/Trash",
-              name: "Trash",
-              isDirectory: true,
-              type: "directory",
-              icon: "/icons/trash-empty.png",
-              status: "active",
-            };
-          }
-
-          // IMPORTANT: For migrations from older versions without libraryState,
-          // we should assume the library is already loaded if there are ANY items
-          // (including just the Trash directory). This prevents accidental re-initialization
-          // that would override user data with defaults.
-          const hasAnyItems = Object.keys(newState).length > 0;
-
-          return {
-            items: newState,
-            libraryState: (oldState.libraryState ||
-              (hasAnyItems ? "loaded" : "uninitialized")) as LibraryState,
-          };
-        }
-
-        if (version < 6) {
-          const oldState = persistedState as {
-            items: Record<string, FileSystemItem>;
-            libraryState?: LibraryState;
-          };
-          const newState: Record<string, FileSystemItem> = {};
-          const now = Date.now();
-
-          for (const path in oldState.items) {
-            const oldItem = oldState.items[path];
-            newState[path] = {
-              ...oldItem,
-              // Add timestamps to existing items
-              createdAt: oldItem.createdAt || oldItem.deletedAt || now,
-              modifiedAt: oldItem.modifiedAt || oldItem.deletedAt || now,
-            };
-          }
-
-          return {
-            items: newState,
-            libraryState: oldState.libraryState || "loaded",
-          };
-        }
-
-        if (version < 7) {
-          const oldState = persistedState as {
-            items: Record<string, FileSystemItem>;
-            libraryState?: LibraryState;
-          };
-          const newState: Record<string, FileSystemItem> = {};
-
-          for (const path in oldState.items) {
-            const oldItem = oldState.items[path];
-            newState[path] = {
-              ...oldItem,
-              // Size will be updated on next save for existing files
-              size: oldItem.size || undefined,
-            };
-          }
-
-          return {
-            items: newState,
-            libraryState: oldState.libraryState || "loaded",
-          };
-        }
-
-        if (version < 8) {
-          // Version 8 didn't change persisted shape; sync runs on rehydrate.
-          // Do not return early — later migrations (e.g. v11) must still run.
-        }
-
-        if (version < 11) {
-          const oldState = persistedState as {
-            items: Record<string, FileSystemItem>;
-            libraryState?: LibraryState;
-          };
-          const now = Date.now();
-          const newState: Record<string, FileSystemItem> = {};
-
-          for (const path in oldState.items) {
-            const oldItem = oldState.items[path];
-            const isLegacyMacosxOnlyHidden =
-              oldItem.status === "active" &&
-              getParentPath(oldItem.path) === "/Desktop" &&
-              oldItem.aliasType === "app" &&
-              oldItem.aliasTarget !== "ipod" &&
-              oldItem.aliasTarget !== "applet-viewer" &&
-              oldItem.hiddenOnThemes?.length === 1 &&
-              oldItem.hiddenOnThemes[0] === "macosx";
-
-            newState[path] = isLegacyMacosxOnlyHidden
-              ? {
-                  ...oldItem,
-                  hiddenOnThemes: [...THEMES_WITH_SPARSE_DEFAULT_DESKTOP_SHORTCUTS],
-                  modifiedAt: oldItem.modifiedAt || now,
-                }
-              : { ...oldItem };
-          }
-
-          return {
-            items: migrateV14DefaultMeditationsBook(
-              migrateV13System7ProminentDesktopApps(
-                migrateV12DesktopDefaultShortcuts(newState, now),
-                now
-              ),
-              oldState.libraryState,
-              now
-            ),
-            libraryState: oldState.libraryState || "loaded",
-          };
-        }
-
-        if (version < 12) {
-          const oldState = persistedState as {
-            items: Record<string, FileSystemItem>;
-            libraryState?: LibraryState;
-          };
-          const now = Date.now();
-
-          return {
-            items: migrateV14DefaultMeditationsBook(
-              migrateV13System7ProminentDesktopApps(
-                migrateV12DesktopDefaultShortcuts(oldState.items, now),
-                now
-              ),
-              oldState.libraryState,
-              now
-            ),
-            libraryState: oldState.libraryState || "loaded",
-          };
-        }
-
-        if (version < 13) {
-          const oldState = persistedState as {
-            items: Record<string, FileSystemItem>;
-            libraryState?: LibraryState;
-          };
-          const now = Date.now();
-
-          return {
-            items: migrateV14DefaultMeditationsBook(
-              migrateV13System7ProminentDesktopApps(oldState.items, now),
-              oldState.libraryState,
-              now
-            ),
-            libraryState: oldState.libraryState || "loaded",
-          };
-        }
-
-        if (version < 14) {
-          const oldState = persistedState as {
-            items: Record<string, FileSystemItem>;
-            libraryState?: LibraryState;
-          };
-          const now = Date.now();
-
-          return {
-            items: migrateV14DefaultMeditationsBook(
-              oldState.items,
-              oldState.libraryState,
-              now
-            ),
-            libraryState: oldState.libraryState || "loaded",
-          };
-        }
-
-        return persistedState;
+        const migrated = migrateBeforeV8(persistedState, version);
+        const items = migrated.items ?? {};
+        return {
+          ...migrated,
+          items: version >= 16 ? items : dropRemovedAppItems(items),
+          offeredShortcuts: [],
+        };
       },
       onRehydrateStorage: () => {
         return (state, error) => {
@@ -1818,26 +1186,15 @@ export const useFilesStore = create<FilesStoreState>()(
           } else {
             // For existing users: sync root directories and ensure desktop shortcuts
             // This handles cases where new apps are added in updates
-            // Also register default files for lazy loading (uses cached JSON)
-            Promise.all([
-              loadDefaultFiles().then((data) => {
-                registerFilesForLazyLoad(data.files, state.items);
-              }),
-              loadDefaultApplets().then((data) => {
-                registerFilesForLazyLoad(data.applets, state.items);
-              }),
-              state.syncRootDirectoriesFromDefaults().then(() => {
-                if (state.ensureDefaultDesktopShortcuts) {
-                  return state.ensureDefaultDesktopShortcuts();
-                }
-              }),
-            ]).catch(
-              (err) =>
+            state
+              .syncRootDirectoriesFromDefaults()
+              .then(() => state.ensureDefaultDesktopShortcuts())
+              .catch((err) =>
                 console.error(
                   "Files root directory sync failed on rehydrate",
                   err
                 )
-            );
+              );
           }
         };
       },

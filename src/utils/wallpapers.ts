@@ -6,8 +6,7 @@ export interface WallpaperManifest {
   version: number;
   generatedAt: string;
   tiles: string[];
-  photos: Record<string, string[]>; // category -> relative paths (e.g. photos/foliage/rose.jpg)
-  videos: string[]; // relative paths
+  photos: Record<string, string[]>; // category -> relative paths (e.g. photos/aqua/abstract-7.jpg)
 }
 
 /** Blur-up loading placeholder for a single built-in wallpaper. */
@@ -18,10 +17,10 @@ export interface WallpaperPlaceholder {
   blur?: string;
 }
 
-export interface WallpaperPlaceholderManifest {
+interface WallpaperPlaceholderManifest {
   version: number;
   generatedAt: string;
-  /** Keyed by manifest-relative path, e.g. `photos/nature/aurora.jpg`. */
+  /** Keyed by manifest-relative path, e.g. `photos/aqua/abstract-7.jpg`. */
   placeholders: Record<string, WallpaperPlaceholder>;
 }
 
@@ -94,9 +93,9 @@ export function getCachedWallpaperPlaceholders():
 }
 
 /**
- * Maps a rendered wallpaper source (e.g. `/wallpapers/photos/nature/aurora.jpg`
+ * Maps a rendered wallpaper source (e.g. `/wallpapers/photos/aqua/abstract-7.jpg`
  * or an absolute URL) to its manifest-relative placeholder key
- * (`photos/nature/aurora.jpg`). Returns null for blob:/data:/dynamic sources.
+ * (`photos/aqua/abstract-7.jpg`). Returns null for blob:/data:/dynamic sources.
  */
 export function placeholderKeyFromSource(source: string): string | null {
   if (!source) return null;
@@ -120,9 +119,9 @@ export function getWallpaperPlaceholder(
 
 /**
  * Maps a built-in photo path to its generated picker thumbnail
- * (`/wallpapers/photos/nature/aurora.jpg` →
- * `/wallpapers/thumbs/photos/nature/aurora.webp`). Returns null for non-photo
- * sources (tiles/videos/custom/dynamic), which have no thumbnails. Keep in sync
+ * (`/wallpapers/photos/aqua/abstract-7.jpg` →
+ * `/wallpapers/thumbs/photos/aqua/abstract-7.webp`). Returns null for non-photo
+ * sources (tiles/custom/dynamic), which have no thumbnails. Keep in sync
  * with `thumbRelPath` in `scripts/generate-wallpaper-placeholders.ts`.
  */
 export function thumbPathForSource(source: string): string | null {

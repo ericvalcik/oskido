@@ -2,7 +2,6 @@ export function isFromTitlebarControls(target: EventTarget | null) {
   const el = target as HTMLElement | null;
   if (!el) return false;
   if (el.closest("[data-titlebar-controls]")) return true;
-  if (el.closest(".title-bar-controls")) return true; // XP/98
   if (el.closest('button,[role="button"]')) return true;
   return false;
 }

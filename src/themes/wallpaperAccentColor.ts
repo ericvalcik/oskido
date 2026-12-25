@@ -1,5 +1,4 @@
 import { normalizeAccentHex } from "@/themes/accents";
-import { pickPrimaryColor } from "@/apps/ipod/components/lyrics-display/colorUtils";
 
 type Rgb = { r: number; g: number; b: number };
 type Hsl = { h: number; s: number; l: number };
@@ -132,4 +131,38 @@ export function normalizeWallpaperAccentColor(
 export function resolveWallpaperAccentFromPalette(palette: string[]): string {
   if (palette.length === 0) return FALLBACK;
   return normalizeWallpaperAccentColor(pickPrimaryColor(palette));
+}
+
+function relativeLuminance({ r, g, b }: Rgb): number {
+  const linear = (channel: number) => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+/** Most vivid, readable color of a palette; the lightest one if all are gray. */
+function pickPrimaryColor(palette: string[]): string {
+  const colors = palette.map((hex) => {
+    const rgb = parseHex(hex);
+    return { hex, hsl: rgbToHsl(rgb), luminance: relativeLuminance(rgb) };
+  });
+  if (colors.length === 0) return FALLBACK;
+
+  const colorful = colors.filter(
+    ({ hsl }) => hsl.s > WALLPAPER_ACCENT_SATURATION.neutralMax
+  );
+  if (colorful.length === 0) {
+    return colors.reduce((best, color) =>
+      color.luminance > best.luminance ? color : best
+    ).hex;
+  }
+
+  const score = ({ hsl, luminance }: (typeof colors)[number]) =>
+    hsl.s * 0.55 +
+    Math.min(luminance / 0.34, 1) * 0.3 +
+    (1 - Math.min(Math.abs(hsl.l - 0.62) / 0.62, 1)) * 0.15;
+  return colorful.reduce((best, color) =>
+    score(color) > score(best) ? color : best
+  ).hex;
 }

@@ -5,26 +5,10 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
+import { Dialog, DialogContent, DialogHeader } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { getTranslatedAppName, type AppId } from "@/utils/i18n";
-import { useAppStore } from "@/stores/useAppStore";
-import { getDocsBaseUrl } from "@/utils/runtimeConfig";
-
-// Map appId to doc URL path (most are same, but some have different names)
-const APP_DOC_NAMES: Partial<Record<AppId, string>> = {
-  pc: "virtual-pc",
-  "applet-viewer": "applet-store",
-};
 
 interface HelpCardProps {
   icon: ReactNode;
@@ -33,9 +17,6 @@ interface HelpCardProps {
 }
 
 function HelpCard({ icon, title, description }: HelpCardProps) {
-  const { isWindowsTheme, isMacOSTheme: isMacTheme } =
-    useThemeFlags();
-
   return (
     <div className="flex gap-3 rounded-os bg-black/5 p-3 transition-colors sm:block sm:p-4">
       <div
@@ -46,33 +27,12 @@ function HelpCard({ icon, title, description }: HelpCardProps) {
       </div>
       <div className="min-w-0 flex-1">
         <h3
-          className={cn(
-            "font-medium leading-snug",
-            isWindowsTheme && "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]",
-            isMacTheme && "font-bold"
-          )}
-          style={{
-            fontFamily: isWindowsTheme
-              ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-              : undefined,
-            fontSize: isWindowsTheme ? "11px" : undefined,
-          }}
+          className="leading-snug font-bold"
         >
           {title}
         </h3>
         <p
-          className={cn(
-            "mt-0.5 text-neutral-700 leading-snug",
-            isWindowsTheme
-              ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[10px]"
-              : "font-geneva-12 text-[10px]"
-          )}
-          style={{
-            fontFamily: isWindowsTheme
-              ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-              : undefined,
-            fontSize: isWindowsTheme ? "10px" : undefined,
-          }}
+          className="mt-0.5 text-neutral-700 font-geneva-12 text-[10px]"
         >
           {description}
         </p>
@@ -155,9 +115,6 @@ export function HelpDialog({
   appId,
 }: HelpDialogProps) {
   const { t } = useTranslation();
-  const { isWindowsTheme, isMacOSTheme: isMacTheme } =
-    useThemeFlags();
-  const launchApp = useAppStore((state) => state.launchApp);
 
   // Use localized app name if appId is provided, otherwise fall back to appName
   const displayAppName = appId ? getTranslatedAppName(appId) : appName || "";
@@ -166,58 +123,14 @@ export function HelpDialog({
     helpItems.length
   );
 
-  const handleViewDocs = () => {
-    // Get the doc name for this app (use mapping or fall back to appId)
-    const docName = appId ? (APP_DOC_NAMES[appId] || appId) : "";
-    const docsBaseUrl = getDocsBaseUrl();
-    const docsUrl = docName ? `${docsBaseUrl}/${docName}` : docsBaseUrl;
-
-    launchApp("internet-explorer", {
-      url: docsUrl,
-      year: "current",
-    });
-    onOpenChange(false);
-  };
-
   const dialogContent = (
-    <div className={isWindowsTheme ? "p-2 px-4" : "p-6 pt-4"}>
+    <div className="p-6 pt-4">
       <div className="mb-4 flex items-center justify-between">
         <p
-          className={cn(
-            "text-2xl",
-            isWindowsTheme
-              ? "font-['Pixelated_MS_Sans_Serif',Arial]"
-              : "font-apple-garamond"
-          )}
-          style={{
-            fontFamily: isWindowsTheme
-              ? '"Pixelated MS Sans Serif", "ArkPixel", Arial'
-              : undefined,
-            fontSize: isWindowsTheme ? "18px" : undefined,
-          }}
+          className="text-2xl font-apple-garamond"
         >
           {t("common.dialog.welcomeTo", { appName: displayAppName })}
         </p>
-        {isMacTheme ? (
-          <button
-            className="aqua-button secondary text-[12px] px-3 py-1"
-            onClick={handleViewDocs}
-          >
-            {t("common.dialog.viewDocs")}
-          </button>
-        ) : isWindowsTheme ? (
-          <button className="button" onClick={handleViewDocs}>
-            {t("common.dialog.viewDocs")}
-          </button>
-        ) : (
-          <Button
-            variant="retro"
-            className="text-[11px] px-3 py-1 h-auto"
-            onClick={handleViewDocs}
-          >
-            {t("common.dialog.viewDocs")}
-          </Button>
-        )}
       </div>
       <div
         ref={setScrollRef}
@@ -239,35 +152,11 @@ export function HelpDialog({
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
-        className={cn(
-          "max-w-[min(600px,calc(100vw-1.5rem))] overflow-hidden",
-          isWindowsTheme && "p-0"
-        )}
-        style={isWindowsTheme ? { fontSize: "11px" } : undefined}
+        aria-describedby={undefined}
+        className="max-w-[min(600px,calc(100vw-1.5rem))] overflow-hidden"
       >
-        {isWindowsTheme ? (
-          <>
-            <DialogHeader>{t("common.dialog.help")}</DialogHeader>
-            <div className="window-body overflow-hidden">{dialogContent}</div>
-          </>
-        ) : isMacTheme ? (
-          <>
-            <DialogHeader>{t("common.dialog.help")}</DialogHeader>
-            {dialogContent}
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle className="font-normal text-[16px]">
-                {t("common.dialog.help")}
-              </DialogTitle>
-              <DialogDescription className="sr-only">
-                {t("common.dialog.informationAboutApp")}
-              </DialogDescription>
-            </DialogHeader>
-            {dialogContent}
-          </>
-        )}
+        <DialogHeader>{t("common.dialog.help")}</DialogHeader>
+        {dialogContent}
       </DialogContent>
     </Dialog>
   );

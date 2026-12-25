@@ -8,31 +8,19 @@
 //
 //   - `dynamic://gradient/day-night` — a gradient that shifts with wall-clock
 //     time of day.
-//   - `dynamic://weather`            — a dedicated time-of-day gradient per live
-//     local weather condition (clear, cloudy, rain, snow, fog, storm).
-//   - `dynamic://cover`              — the now-playing cover art of the iPod or
-//     Karaoke (falls back to the paused cover).
-//   - `dynamic://lyrics`            — the now-playing synced lyrics over the
-//     iPod / Karaoke View → Display background (video, cover, shaders, etc.).
 //   - `shuffle://photos/<category>`  — a photo from a picker category, swapped
 //     every {@link SHUFFLE_INTERVAL_MS}.
 //   - `shuffle://tiles`              — a tiled pattern, rotated likewise.
-//   - `shuffle://videos`             — a video wallpaper, rotated likewise.
 //
-// Shuffle picks are *deterministic* for a given (user, descriptor, wall-clock
-// bucket): every device signed into the same account resolves the same concrete
-// asset at the same time, so the desktop stays in sync across a user's devices
+// Shuffle picks are deterministic for a given descriptor and wall-clock bucket
 // (see `pickDeterministicCandidate` and `useShuffleWallpaper`).
 
 import type { WallpaperManifest } from "@/utils/wallpapers";
 
-export const DYNAMIC_PREFIX = "dynamic://";
-export const SHUFFLE_PREFIX = "shuffle://";
+const DYNAMIC_PREFIX = "dynamic://";
+const SHUFFLE_PREFIX = "shuffle://";
 
 export const DAY_NIGHT_GRADIENT_WALLPAPER = "dynamic://gradient/day-night";
-export const WEATHER_WALLPAPER = "dynamic://weather";
-export const COVER_WALLPAPER = "dynamic://cover";
-export const LYRICS_WALLPAPER = "dynamic://lyrics";
 
 /**
  * How often shuffle wallpapers swap to a new random pick. Rotation is
@@ -49,26 +37,41 @@ export function isDynamicWallpaper(wallpaper: string | undefined | null): boolea
   );
 }
 
+/**
+ * The wallpaper source as an image URL whose pixels can be sampled, or null
+ * while it is a descriptor (`dynamic://`, `shuffle://`, `indexeddb://`) that the
+ * browser cannot load.
+ */
+export function getSampleableWallpaperSource(source: string): string | null {
+  if (!source || isDynamicWallpaper(source)) return null;
+  return source.startsWith("indexeddb://") ? null : source;
+}
+
 export function isDayNightGradientWallpaper(
   wallpaper: string | undefined | null
 ): boolean {
   return wallpaper === DAY_NIGHT_GRADIENT_WALLPAPER;
 }
 
-export function isWeatherWallpaper(
-  wallpaper: string | undefined | null
-): boolean {
-  return wallpaper === WEATHER_WALLPAPER;
-}
+/** Photo categories shipped with the shell. */
+const WALLPAPER_PHOTO_CATEGORIES = ["aqua"] as const;
 
-export function isCoverWallpaper(wallpaper: string | undefined | null): boolean {
-  return wallpaper === COVER_WALLPAPER;
-}
-
-export function isLyricsWallpaper(
-  wallpaper: string | undefined | null
-): boolean {
-  return wallpaper === LYRICS_WALLPAPER;
+/** Whether a saved wallpaper still exists after wallpapers were removed. */
+export function isAvailableWallpaper(wallpaper: string): boolean {
+  if (wallpaper.startsWith(DYNAMIC_PREFIX)) {
+    return isDayNightGradientWallpaper(wallpaper);
+  }
+  if (wallpaper.includes("/wallpapers/videos/")) return false;
+  const target = parseShuffleDescriptor(wallpaper);
+  if (isShuffleWallpaper(wallpaper) && !target) return false;
+  const category =
+    target?.kind === "photos"
+      ? target.category
+      : wallpaper.match(/\/wallpapers\/photos\/([^/]+)\//)?.[1];
+  return (
+    !category ||
+    (WALLPAPER_PHOTO_CATEGORIES as readonly string[]).includes(category)
+  );
 }
 
 export function isShuffleWallpaper(
@@ -77,17 +80,15 @@ export function isShuffleWallpaper(
   return !!wallpaper && wallpaper.startsWith(SHUFFLE_PREFIX);
 }
 
-export type ShuffleTarget =
+type ShuffleTarget =
   | { kind: "tiles" }
-  | { kind: "videos" }
   | { kind: "photos"; category: string };
 
 /** Build the descriptor stored for a "shuffle this category" selection. */
 export function buildShuffleDescriptor(
-  category: "tiles" | "videos" | string
+  category: "tiles" | string
 ): string {
   if (category === "tiles") return `${SHUFFLE_PREFIX}tiles`;
-  if (category === "videos") return `${SHUFFLE_PREFIX}videos`;
   return `${SHUFFLE_PREFIX}photos/${category}`;
 }
 
@@ -98,7 +99,6 @@ export function parseShuffleDescriptor(
   if (!wallpaper || !wallpaper.startsWith(SHUFFLE_PREFIX)) return null;
   const rest = wallpaper.slice(SHUFFLE_PREFIX.length);
   if (rest === "tiles") return { kind: "tiles" };
-  if (rest === "videos") return { kind: "videos" };
   if (rest.startsWith("photos/")) {
     const category = rest.slice("photos/".length);
     if (category) return { kind: "photos", category };
@@ -111,25 +111,11 @@ export function getShuffleCandidatePaths(
   manifest: WallpaperManifest,
   target: ShuffleTarget
 ): string[] {
-  let relative: string[] = [];
-  if (target.kind === "tiles") relative = manifest.tiles ?? [];
-  else if (target.kind === "videos") relative = manifest.videos ?? [];
-  else relative = manifest.photos?.[target.category] ?? [];
+  const relative =
+    target.kind === "tiles"
+      ? manifest.tiles
+      : (manifest.photos[target.category] ?? []);
   return relative.map((p) => `/wallpapers/${p}`);
-}
-
-/** Pick a random candidate, preferring one different from `exclude`. */
-export function pickRandomCandidate(
-  candidates: string[],
-  exclude?: string | null
-): string | null {
-  if (candidates.length === 0) return null;
-  if (candidates.length === 1) return candidates[0];
-  const pool = exclude
-    ? candidates.filter((c) => c !== exclude)
-    : candidates;
-  const list = pool.length > 0 ? pool : candidates;
-  return list[Math.floor(Math.random() * list.length)];
 }
 
 /**
@@ -292,134 +278,6 @@ export function getDayNightGradientColors(date: Date = new Date()): [RGB, RGB, R
 /** Build a CSS `linear-gradient(...)` string for the current time of day. */
 export function getDayNightGradientCss(date: Date = new Date()): string {
   const [top, mid, bottom] = getDayNightGradientColors(date);
-  return `linear-gradient(to bottom, ${rgbToCss(top)} 0%, ${rgbToCss(
-    mid
-  )} 55%, ${rgbToCss(bottom)} 100%)`;
-}
-
-// ---------------------------------------------------------------------------
-// Weather gradient
-//
-// Each weather condition has its *own* set of time-of-day gradient keyframes
-// (not a tint applied over the day/night sky). Every family still shifts
-// through night → dawn → day → dusk, but with bespoke palettes: clear reads
-// vivid blue, an overcast sky reads soft & hazy, fog washes out to pale grey,
-// rain/drizzle go moody blue-grey, snow stays bright & cool, and storms turn
-// dark and ominous.
-// ---------------------------------------------------------------------------
-
-export type WeatherFamily =
-  | "clear"
-  | "partlyCloudy"
-  | "fog"
-  | "drizzle"
-  | "rain"
-  | "snow"
-  | "thunderstorm";
-
-const WEATHER_KEYFRAMES: Record<WeatherFamily, GradientKeyframe[]> = {
-  // Vivid clear sky: deep starry night → warm sunrise → bright blue → dusk.
-  clear: [
-    k(0, "#06091f", "#0d1336", "#18204c"),
-    k(6.5, "#4a5a92", "#d49a86", "#f6b46a"),
-    k(9, "#2a86dd", "#6cc3f3", "#d3efff"),
-    k(16, "#2f8ed8", "#79c6f7", "#e0f3ff"),
-    k(18.5, "#46518e", "#ef946b", "#ffc25d"),
-    k(21, "#11103a", "#281f4e", "#41305f"),
-  ],
-  // Soft, hazy partly-cloudy / overcast sky — muted blues and warm greys.
-  partlyCloudy: [
-    k(0, "#12162e", "#1d2340", "#2c3253"),
-    k(6.5, "#6b7390", "#c3a4a6", "#e6c29b"),
-    k(9, "#6191c0", "#a3c7dd", "#dde9f0"),
-    k(16, "#6a97c0", "#aacbe0", "#e3eef3"),
-    k(18.5, "#5e6489", "#d4a18d", "#eec196"),
-    k(21, "#1c1f3e", "#33304e", "#4a4560"),
-  ],
-  // Fog: low-contrast, washed-out pale grey.
-  fog: [
-    k(0, "#1f222a", "#2a2e37", "#393e47"),
-    k(6.5, "#888891", "#aaa6a4", "#c9c3bd"),
-    k(9, "#9ba4ac", "#c3c9cd", "#e4e7e9"),
-    k(16, "#a0a8af", "#c8cdd0", "#e8eaec"),
-    k(18.5, "#85848d", "#b1a49e", "#d3c7be"),
-    k(21, "#2d2e37", "#44444e", "#5a5862"),
-  ],
-  // Drizzle: cool, slightly subdued blue-grey.
-  drizzle: [
-    k(0, "#111720", "#1a222d", "#27313d"),
-    k(6.5, "#50616c", "#7b858e", "#9ca5aa"),
-    k(9, "#5d7282", "#8da2ae", "#c4cfd4"),
-    k(16, "#607585", "#91a4b0", "#cbd5d9"),
-    k(18.5, "#4b5661", "#707782", "#94979d"),
-    k(21, "#171e27", "#26303b", "#38424e"),
-  ],
-  // Rain: darker, moody deep blue-grey.
-  rain: [
-    k(0, "#0b1017", "#131a23", "#1e2731"),
-    k(6.5, "#3b4752", "#596775", "#75818b"),
-    k(9, "#45555f", "#6d7e89", "#98a5ac"),
-    k(16, "#485963", "#71828d", "#9ca9b0"),
-    k(18.5, "#394350", "#535d67", "#6f767e"),
-    k(21, "#10161e", "#1e262f", "#2b343f"),
-  ],
-  // Snow: bright, cool, pale blue-white.
-  snow: [
-    k(0, "#1d2634", "#2e3949", "#44505e"),
-    k(6.5, "#8b94a4", "#babfc9", "#dee1e7"),
-    k(9, "#a1b2c4", "#cfd9e3", "#eff4f8"),
-    k(16, "#a6b6c7", "#d3dce5", "#f2f6f9"),
-    k(18.5, "#828a9b", "#aeb4c2", "#d6dae1"),
-    k(21, "#222937", "#37404e", "#505a69"),
-  ],
-  // Thunderstorm: dark and ominous, purple-grey.
-  thunderstorm: [
-    k(0, "#07090f", "#0d0f17", "#161924"),
-    k(6.5, "#2a2b3a", "#3a394b", "#4c495d"),
-    k(9, "#313246", "#45424f", "#58535f"),
-    k(16, "#33344a", "#474450", "#5a5560"),
-    k(18.5, "#29283a", "#3b3548", "#4e4257"),
-    k(21, "#0b0c15", "#15141e", "#211e2b"),
-  ],
-};
-
-/** Map a WMO weather code to a gradient family. */
-export function weatherCodeToFamily(
-  code: number | null | undefined
-): WeatherFamily {
-  if (code == null) return "clear";
-  if (code === 0) return "clear";
-  if (code <= 3) return "partlyCloudy";
-  if (code <= 48) return "fog";
-  if (code <= 57) return "drizzle";
-  if (code <= 67) return "rain";
-  if (code <= 77) return "snow";
-  if (code <= 82) return "rain"; // rain showers
-  if (code <= 86) return "snow"; // snow showers
-  if (code <= 99) return "thunderstorm";
-  return "clear";
-}
-
-/**
- * Compute the [top, mid, bottom] gradient colors for the supplied weather code
- * at the given time of day, using that condition's dedicated palette. A
- * `null`/`undefined` code (e.g. while the live weather is still loading) falls
- * back to the clear-sky gradient.
- */
-export function getWeatherGradientColors(
-  code: number | null | undefined,
-  date: Date = new Date()
-): [RGB, RGB, RGB] {
-  const frames = WEATHER_KEYFRAMES[weatherCodeToFamily(code)];
-  return interpolateGradientKeyframes(frames, date);
-}
-
-/** Build a CSS `linear-gradient(...)` string for the current time + weather. */
-export function getWeatherGradientCss(
-  code: number | null | undefined,
-  date: Date = new Date()
-): string {
-  const [top, mid, bottom] = getWeatherGradientColors(code, date);
   return `linear-gradient(to bottom, ${rgbToCss(top)} 0%, ${rgbToCss(
     mid
   )} 55%, ${rgbToCss(bottom)} 100%)`;

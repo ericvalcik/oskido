@@ -2,13 +2,9 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { resolveAppId, type AppId } from "@/config/appRegistryData";
 
-// Dock item can be an app or a file/applet
 export interface DockItem {
-  type: "app" | "file";
-  id: string; // AppId for apps, or unique id for files
-  path?: string; // File path for file type items
-  name?: string; // Display name for file items
-  icon?: string; // Custom icon for file items (emoji or path)
+  type: "app";
+  id: string;
 }
 
 // Protected items that cannot be removed from dock
@@ -17,10 +13,8 @@ export const PROTECTED_DOCK_ITEMS = new Set(["finder", "__applications__", "__tr
 // Default pinned items
 const DEFAULT_PINNED_ITEMS: DockItem[] = [
   { type: "app", id: "finder" },
-  { type: "app", id: "dashboard" },
-  { type: "app", id: "chats" },
-  { type: "app", id: "internet-explorer" },
-  { type: "app", id: "karaoke" },
+  { type: "app", id: "image-viewer" },
+  { type: "app", id: "control-panels" },
 ];
 
 const DOCK_STORE_VERSION = 1;
@@ -34,10 +28,7 @@ export function computeDockPinnedItems(pinnedItems: DockItem[]): DockItem[] {
   const items: DockItem[] = [];
 
   for (const item of pinnedItems) {
-    if (item.type !== "app") {
-      items.push(item);
-      continue;
-    }
+    if (item.type !== "app") continue;
 
     const appId = resolveAppId(item.id);
     if (!appId || seenAppIds.has(appId)) {
@@ -52,7 +43,6 @@ export function computeDockPinnedItems(pinnedItems: DockItem[]): DockItem[] {
 }
 
 function normalizeDockItem(item: DockItem): DockItem | null {
-  if (item.type !== "app") return item;
   const appId = resolveAppId(item.id);
   return appId ? { ...item, id: appId } : null;
 }
@@ -70,7 +60,6 @@ interface DockStoreState {
   setScale: (scale: number) => void;
   setHiding: (hiding: boolean) => void;
   setMagnification: (magnification: boolean) => void;
-  reset: () => void;
 }
 
 export const useDockStore = create<DockStoreState>()(
@@ -90,15 +79,9 @@ export const useDockStore = create<DockStoreState>()(
         const pinnedItems = computeDockPinnedItems(get().pinnedItems);
 
         // Check for duplicates
-        const exists = pinnedItems.some((existing) => {
-          if (normalizedItem.type === "app" && existing.type === "app") {
-            return existing.id === normalizedItem.id;
-          }
-          if (normalizedItem.type === "file" && existing.type === "file") {
-            return existing.path === normalizedItem.path;
-          }
-          return false;
-        });
+        const exists = pinnedItems.some(
+          (existing) => existing.id === normalizedItem.id
+        );
 
         if (exists) {
           return false;
@@ -176,10 +159,6 @@ export const useDockStore = create<DockStoreState>()(
 
       setMagnification: (magnification: boolean) => {
         set({ magnification });
-      },
-
-      reset: () => {
-        set({ pinnedItems: DEFAULT_PINNED_ITEMS, scale: 1, hiding: false, magnification: true });
       },
     }),
     {

@@ -51,16 +51,11 @@ const COMMON_STRINGS: Record<string, string> = {
   "Applications": "common.menu.applications",
   "Documents": "common.menu.documents",
   "Images": "common.menu.images",
-  "Music": "common.menu.music",
-  "Sites": "common.menu.sites",
-  "Videos": "common.menu.videos",
   "Trash": "common.menu.trash",
   // Dialog strings
   "Save": "common.dialog.save",
   "Cancel": "common.dialog.cancel",
   "Confirm": "common.dialog.confirm",
-  "Delete": "common.dialog.delete",
-  "About": "common.dialog.about",
 };
 
 // Patterns to find hardcoded strings in JSX/TSX
@@ -97,7 +92,6 @@ const IGNORE_DIRS = [
   "node_modules",
   "dist",
   ".git",
-  ".vercel",
   "dev-dist",
 ];
 const IGNORE_DIR_SET = new Set(IGNORE_DIRS);

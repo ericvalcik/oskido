@@ -3,13 +3,12 @@ import { X, Minus, Plus } from "@phosphor-icons/react";
 import type { Icon } from "@phosphor-icons/react";
 import { useThemeFlags } from "@/hooks/useThemeFlags";
 
-export type TrafficLightColor = "red" | "yellow" | "green";
+type TrafficLightColor = "red" | "yellow" | "green";
 
 interface TrafficLightButtonProps {
   color: TrafficLightColor;
   onClick: (e: React.MouseEvent) => void;
   isForeground: boolean;
-  showResizers?: boolean;
   ariaLabel: string;
 }
 
@@ -90,7 +89,6 @@ export function TrafficLightButton({
   color,
   onClick,
   isForeground,
-  showResizers = false,
   ariaLabel,
 }: TrafficLightButtonProps) {
   const { accent, isAquaGlass } = useThemeFlags();
@@ -165,10 +163,7 @@ export function TrafficLightButton({
       {/* Clickable area (larger for easier interaction) */}
       <button
         aria-label={ariaLabel}
-        className={cn(
-          "absolute -inset-2 z-10 rounded-none outline-none cursor-default",
-          showResizers ? "bg-red-500/50" : "opacity-0"
-        )}
+        className="absolute -inset-2 z-10 rounded-none outline-none cursor-default opacity-0"
         onClick={(e) => {
           e.stopPropagation();
           onClick(e);

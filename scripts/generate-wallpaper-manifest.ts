@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Generate a wallpaper manifest similar to the icon manifest.
- * Scans public/wallpapers for tiles, photos (grouped by category), and videos.
+ * Scans public/wallpapers for tiles and photos (grouped by category).
  */
 import { readdir, stat, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
@@ -13,7 +13,6 @@ interface WallpaperManifest {
   generatedAt: string;
   tiles: string[]; // e.g. ["tiles/azul_dark.png"]
   photos: Record<string, string[]>; // category -> ["photos/category/file.jpg"]
-  videos: string[]; // e.g. ["videos/blue_flowers_loop.mp4"]
 }
 
 async function safeReaddir(path: string): Promise<string[]> {
@@ -26,26 +25,6 @@ async function safeReaddir(path: string): Promise<string[]> {
 
 async function collectTiles(): Promise<string[]> {
   const dir = join(WALLPAPERS_ROOT, "tiles");
-  const entries = await safeReaddir(dir);
-  const files: string[] = [];
-  for (const entry of entries) {
-    if (entry.startsWith(".")) continue;
-    const full = join(dir, entry);
-    try {
-      const s = await stat(full);
-      if (s.isFile()) {
-        files.push(relative(WALLPAPERS_ROOT, full).split(sep).join("/"));
-      }
-    } catch {
-      // ignore
-    }
-  }
-  files.sort();
-  return files;
-}
-
-async function collectVideos(): Promise<string[]> {
-  const dir = join(WALLPAPERS_ROOT, "videos");
   const entries = await safeReaddir(dir);
   const files: string[] = [];
   for (const entry of entries) {
@@ -103,7 +82,6 @@ async function build() {
     generatedAt: new Date().toISOString(),
     tiles: await collectTiles(),
     photos: await collectPhotos(),
-    videos: await collectVideos(),
   };
 
   const outPath = join(WALLPAPERS_ROOT, "manifest.json");

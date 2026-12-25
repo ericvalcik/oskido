@@ -14,7 +14,7 @@
  *     wallpaper picker loads ~5KB thumbnails instead of the multi-MB originals.
  *
  * Tiles only get a `color` (they are small, tile at 64px, and load fast, so a
- * blurred LQIP / thumbnail is meaningless). Videos are skipped entirely.
+ * blurred LQIP / thumbnail is meaningless).
  *
  * Output: public/wallpapers/placeholders.json — kept separate from
  * manifest.json (which is fetched `no-store` on every load) so the larger blur
@@ -30,7 +30,6 @@ import sharp from "sharp";
 const WALLPAPERS_ROOT = "public/wallpapers";
 const MANIFEST_PATH = join(WALLPAPERS_ROOT, "manifest.json");
 const OUT_PATH = join(WALLPAPERS_ROOT, "placeholders.json");
-const THUMBS_DIR = join(WALLPAPERS_ROOT, "thumbs");
 
 /** Low-quality image placeholder tuning (small + blurry = tiny payload). */
 const LQIP_WIDTH = 24;
@@ -43,7 +42,6 @@ const THUMB_QUALITY = 72;
 interface WallpaperManifest {
   tiles: string[];
   photos: Record<string, string[]>;
-  videos: string[];
 }
 
 interface WallpaperPlaceholder {

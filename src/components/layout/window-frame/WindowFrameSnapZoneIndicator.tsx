@@ -10,14 +10,12 @@ export interface WindowFrameSnapZoneIndicatorProps {
     height: number;
   } | null;
   isForeground: boolean;
-  isMacOSTheme: boolean;
 }
 
 export function WindowFrameSnapZoneIndicator({
   snapZone,
   snapZoneStyle,
   isForeground,
-  isMacOSTheme,
 }: WindowFrameSnapZoneIndicatorProps) {
   if (!snapZone || !snapZoneStyle || !isForeground) {
     return null;
@@ -44,7 +42,7 @@ export function WindowFrameSnapZoneIndicator({
           border: "3px solid rgba(255, 255, 255, 0.8)",
           backgroundColor: "rgba(255, 255, 255, 0.1)",
           boxShadow: "0 0 20px rgba(255, 255, 255, 0.3), inset 0 0 20px rgba(255, 255, 255, 0.1)",
-          borderRadius: isMacOSTheme ? 12 : 4,
+          borderRadius: 12,
         }}
       />
     </motion.div>,

@@ -6,17 +6,11 @@ import {
   DialogContent,
   DialogDescription,
   DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 import { ThemedIcon } from "@/components/shared/ThemedIcon";
 import { cn } from "@/lib/utils";
 import type { AppId } from "@/config/appRegistry";
-import { useThemeFlags } from "@/hooks/useThemeFlags";
-import {
-  reportRuntimeCrash,
-  RYOS_ERROR_BOUNDARY_TEST_EVENT,
-  type RuntimeCrashTestDetail,
-} from "@/utils/errorReporting";
+import { reportRuntimeCrash } from "@/utils/errorReporting";
 
 type CrashDialogScope = "app" | "desktop";
 
@@ -81,61 +75,6 @@ class ErrorBoundaryBase extends React.Component<
   }
 }
 
-function BoundaryTestCrash({
-  scope,
-  appId,
-  instanceId,
-}: {
-  scope: CrashDialogScope;
-  appId?: AppId;
-  instanceId?: string;
-}) {
-  const [message, setMessage] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    const handleBoundaryTestCrash = (event: Event) => {
-      const detail = (event as CustomEvent<RuntimeCrashTestDetail>).detail;
-      if (detail.scope !== scope) {
-        return;
-      }
-
-      if (scope === "app") {
-        if (detail.instanceId && detail.instanceId !== instanceId) {
-          return;
-        }
-
-        if (detail.appId && detail.appId !== appId) {
-          return;
-        }
-
-        if (!detail.instanceId && !detail.appId) {
-          return;
-        }
-      }
-
-      setMessage(detail.message ?? `[ryOS] Simulated ${scope} crash`);
-    };
-
-    window.addEventListener(
-      RYOS_ERROR_BOUNDARY_TEST_EVENT,
-      handleBoundaryTestCrash as EventListener,
-    );
-
-    return () => {
-      window.removeEventListener(
-        RYOS_ERROR_BOUNDARY_TEST_EVENT,
-        handleBoundaryTestCrash as EventListener,
-      );
-    };
-  }, [appId, instanceId, scope]);
-
-  if (message) {
-    throw new Error(message);
-  }
-
-  return null;
-}
-
 function CrashDialog({
   scope,
   titleBarLabel,
@@ -147,32 +86,17 @@ function CrashDialog({
   onSecondaryAction,
   error,
 }: CrashDialogProps) {
-  const {
-    isWindowsTheme,
-    isMacOSTheme: isMacTheme,
-  } = useThemeFlags();
   const { t } = useTranslation();
   const primaryActionButtonRef = React.useRef<HTMLButtonElement>(null);
   const secondaryActionButtonRef = React.useRef<HTMLButtonElement>(null);
-  const headingId = React.useId();
-  const descriptionId = React.useId();
 
-  const bodyTextClasses = cn(
-    "leading-[1.45] text-black",
-    isWindowsTheme
-      ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-      : isMacTheme
-        ? "text-[13px]"
-        : "font-geneva-12 text-[12px]",
-  );
+  const bodyTextClasses = "text-black text-[13px]";
 
-  const primaryButtonVariant = isMacTheme ? "default" : "retro";
-  const secondaryButtonVariant = isMacTheme ? "secondary" : "retro";
   const handleDismissCrashDialog = onSecondaryAction ?? onPrimaryAction;
 
   const dialogBody = (
     <div
-      className={cn(isWindowsTheme ? "p-2 px-4" : "p-5")}
+      className="p-5"
     >
       <div className="flex items-start gap-3">
         <ThemedIcon
@@ -184,31 +108,18 @@ function CrashDialog({
         />
         <div className="min-w-0 flex-1 space-y-1.5">
           <p
-            id={headingId}
-            className={cn(
-              "text-black",
-              isWindowsTheme
-                ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px] font-bold"
-                : isMacTheme
-                  ? "text-[13px] font-semibold"
-                  : "font-geneva-12 text-[12px] font-bold",
-            )}
+            className="text-black text-[13px] font-semibold"
           >
             {heading}
           </p>
 
-          <p id={descriptionId} className={cn(bodyTextClasses, "mt-0")}>
+          <DialogDescription className={cn(bodyTextClasses, "mt-0")}>
             {description}
-          </p>
+          </DialogDescription>
 
           {import.meta.env.DEV ? (
             <div
-              className={cn(
-                "rounded border border-black/15 bg-black/5 px-2 py-1.5 text-black/80",
-                isWindowsTheme
-                  ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[10px]"
-                  : "font-os-mono text-[10px]",
-              )}
+              className="rounded border border-black/15 bg-black/5 px-2 py-1.5 text-black/80 font-os-mono text-[10px]"
             >
               {error.name}: {error.message || "Unknown error"}
             </div>
@@ -218,32 +129,18 @@ function CrashDialog({
             {secondaryActionLabel && onSecondaryAction ? (
               <Button
                 ref={secondaryActionButtonRef}
-                variant={secondaryButtonVariant}
+                variant="secondary"
                 onClick={onSecondaryAction}
-                className={cn(
-                  !isMacTheme && "h-7",
-                  isWindowsTheme
-                    ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-                    : isMacTheme
-                      ? "text-[13px]"
-                      : "font-geneva-12 text-[12px]",
-                )}
+                className="text-[13px]"
               >
                 {secondaryActionLabel}
               </Button>
             ) : null}
             <Button
               ref={primaryActionButtonRef}
-              variant={primaryButtonVariant}
+              variant="default"
               onClick={onPrimaryAction}
-              className={cn(
-                !isMacTheme && "h-7",
-                isWindowsTheme
-                  ? "font-['Pixelated_MS_Sans_Serif',Arial] text-[11px]"
-                  : isMacTheme
-                    ? "text-[13px]"
-                    : "font-geneva-12 text-[12px]",
-              )}
+              className="text-[13px]"
             >
               {primaryActionLabel}
             </Button>
@@ -276,8 +173,7 @@ function CrashDialog({
             ? "bg-black/20 pointer-events-none"
             : "bg-black/25"
         }
-        className={cn("max-w-[420px]", isWindowsTheme && "p-0 overflow-hidden")}
-        style={isWindowsTheme ? { fontSize: "11px" } : undefined}
+        className="max-w-[420px]"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           primaryActionButtonRef.current?.focus();
@@ -289,29 +185,8 @@ function CrashDialog({
           event.preventDefault();
         }}
       >
-        {isWindowsTheme ? (
-          <>
-            <DialogHeader>{titleBarLabel}</DialogHeader>
-            <div className="window-body">{dialogBody}</div>
-          </>
-        ) : isMacTheme ? (
-          <>
-            <DialogHeader>{titleBarLabel}</DialogHeader>
-            {dialogBody}
-          </>
-        ) : (
-          <>
-            <DialogHeader>
-              <DialogTitle className="font-normal text-[16px]">
-                {titleBarLabel}
-              </DialogTitle>
-              <DialogDescription className="sr-only">
-                {description}
-              </DialogDescription>
-            </DialogHeader>
-            {dialogBody}
-          </>
-        )}
+        <DialogHeader>{titleBarLabel}</DialogHeader>
+        {dialogBody}
       </DialogContent>
     </Dialog>
   );
@@ -326,7 +201,6 @@ export function AppErrorBoundary({
   onQuit,
   onCrash,
 }: AppErrorBoundaryProps) {
-  const { currentTheme } = useThemeFlags();
   const { t } = useTranslation();
 
   return (
@@ -363,11 +237,9 @@ export function AppErrorBoundary({
           appName,
           instanceId,
           componentStack: info.componentStack,
-          theme: currentTheme,
         });
       }}
     >
-      <BoundaryTestCrash scope="app" appId={appId} instanceId={instanceId} />
       {children}
     </ErrorBoundaryBase>
   );
@@ -376,7 +248,6 @@ export function AppErrorBoundary({
 export function DesktopErrorBoundary({
   children,
 }: DesktopErrorBoundaryProps) {
-  const { currentTheme } = useThemeFlags();
   const { t } = useTranslation();
 
   return (
@@ -384,13 +255,13 @@ export function DesktopErrorBoundary({
       fallback={(error) => (
         <CrashDialog
           scope="desktop"
-          titleBarLabel="ryOS"
+          titleBarLabel="oskido"
           heading={t("common.errorBoundaries.desktopHeading", {
             defaultValue: "Desktop quit unexpectedly.",
           })}
           description={t("common.errorBoundaries.desktopDescription", {
             defaultValue:
-              "Reload ryOS to restore the Dock, Desktop, and menu bar.",
+              "Reload oskido to restore the Dock, Desktop, and menu bar.",
           })}
           primaryActionLabel={t("common.errorBoundaries.reloadDesktop", {
             defaultValue: "Reload Desktop",
@@ -404,11 +275,9 @@ export function DesktopErrorBoundary({
           scope: "desktop",
           boundary: "DesktopErrorBoundary",
           componentStack: info.componentStack,
-          theme: currentTheme,
         });
       }}
     >
-      <BoundaryTestCrash scope="desktop" />
       {children}
     </ErrorBoundaryBase>
   );
