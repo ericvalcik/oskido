@@ -2,7 +2,6 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { applyLanguage, initializeI18n } from "../src/lib/i18n";
-import { useThemeStore } from "../src/stores/useThemeStore";
 import {
   compareFinderItemsByDisplayName,
   getFinderDisplayName,
@@ -11,21 +10,20 @@ import {
 
 const applications: FinderDisplayItem[] = [
   {
-    name: "Photo Booth.app",
+    name: "Image Viewer.app",
     isDirectory: false,
-    path: "/Applications/Photo Booth.app",
-    appId: "photo-booth",
+    path: "/Applications/Image Viewer.app",
+    appId: "image-viewer",
   },
   {
-    name: "Virtual PC.app",
+    name: "Control Panels.app",
     isDirectory: false,
-    path: "/Applications/Virtual PC.app",
-    appId: "pc",
+    path: "/Applications/Control Panels.app",
+    appId: "control-panels",
   },
 ];
 
 describe("finder localized display sorting", () => {
-  const originalTheme = useThemeStore.getState().current;
   const originalNavigator = globalThis.navigator;
 
   beforeAll(async () => {
@@ -38,11 +36,9 @@ describe("finder localized display sorting", () => {
     });
 
     await initializeI18n();
-    useThemeStore.setState({ current: "macosx" });
   });
 
   afterAll(async () => {
-    useThemeStore.setState({ current: originalTheme });
     await applyLanguage("en");
 
     if (originalNavigator) {
@@ -59,8 +55,8 @@ describe("finder localized display sorting", () => {
   test("uses translated application names for display", async () => {
     await applyLanguage("ja");
 
-    expect(getFinderDisplayName(applications[0])).toBe("フォトブース");
-    expect(getFinderDisplayName(applications[1])).toBe("バーチャルPC");
+    expect(getFinderDisplayName(applications[0])).toBe("画像ビューア");
+    expect(getFinderDisplayName(applications[1])).toBe("システム環境設定");
   });
 
   test("sorts application entries by translated name instead of source filename", async () => {
@@ -74,7 +70,7 @@ describe("finder localized display sorting", () => {
       .sort(compareFinderItemsByDisplayName)
       .map((file) => getFinderDisplayName(file));
 
-    expect(englishOrder).toEqual(["Photo Booth", "Virtual PC"]);
-    expect(japaneseOrder).toEqual(["バーチャルPC", "フォトブース"]);
+    expect(englishOrder).toEqual(["Image Viewer", "System Preferences"]);
+    expect(japaneseOrder).toEqual(["システム環境設定", "画像ビューア"]);
   });
 });

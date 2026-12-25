@@ -51,11 +51,11 @@ function rgbToHex(value: string): string {
 
 describe("macOS boot screen accent tokens", () => {
   test("default accent emits no boot overrides", () => {
-    expect(getAccentCssVars("aqua", "default", false)).toEqual({});
+    expect(getAccentCssVars("default", false)).toEqual({});
   });
 
   test("named accent shifts boot backdrop hue while keeping stock lightness", () => {
-    const purple = getAccentCssVars("aqua", "purple", false);
+    const purple = getAccentCssVars("purple", false);
     const refHsl = hexToHsl("#4566a0");
     const purpleHex = rgbToHex(purple["--os-accent-boot-bg"]!);
     const purpleHsl = hexToHsl(purpleHex);
@@ -66,7 +66,7 @@ describe("macOS boot screen accent tokens", () => {
   });
 
   test("boot apple filter keeps the washed base and applies accent hue", () => {
-    const purple = getAccentCssVars("aqua", "purple", false);
+    const purple = getAccentCssVars("purple", false);
     const filter = purple["--os-accent-boot-apple-filter"]!;
 
     expect(filter).toStartWith("grayscale(50%) brightness(1.25)");

@@ -18,38 +18,13 @@ describe("native toast notifications", () => {
     });
   });
 
-  test("preserves safe chat click routing metadata", () => {
+  test("passes on nothing but the title and description", () => {
     expect(
-      getNativeToastNotification("info", "@Ryo", {
-        description: "I found the answer.",
-        chatRoomId: null,
+      getNativeToastNotification("info", "Saved", {
+        description: "Your file was saved.",
+        ...{ className: "wide", onDismiss: () => {} },
       })
-    ).toEqual({
-      title: "@Ryo",
-      body: "I found the answer.",
-      chatRoomId: null,
-    });
-
-    expect(
-      getNativeToastNotification("info", "@alice", {
-        description: "See you there.",
-        chatRoomId: "room-a",
-      })
-    ).toEqual({
-      title: "@alice",
-      body: "See you there.",
-      chatRoomId: "room-a",
-    });
-
-    expect(
-      getNativeToastNotification("info", "@alice", {
-        description: "See you there.",
-        chatRoomId: { roomId: "room-a" },
-      })
-    ).toEqual({
-      title: "@alice",
-      body: "See you there.",
-    });
+    ).toEqual({ title: "Saved", body: "Your file was saved." });
   });
 
   test("skips action and persistent toasts", () => {
@@ -142,22 +117,21 @@ describe("native toast notifications", () => {
     expect(
       await showNativeToastNotification(
         "basic",
-        "@Ryo",
-        { description: "I found the answer.", chatRoomId: null },
+        "Saved",
+        { description: "Your file was saved." },
         backgroundApi
       )
     ).toBe(true);
     expect(shownPayloads).toEqual([
       {
-        title: "@Ryo",
-        body: "I found the answer.",
-        chatRoomId: null,
+        title: "Saved",
+        body: "Your file was saved.",
       },
     ]);
     expect(
       await showNativeToastNotification(
         "basic",
-        "@Ryo",
+        "Saved",
         { description: "Foreground app." },
         foregroundApi
       )
@@ -165,7 +139,7 @@ describe("native toast notifications", () => {
     expect(
       await showNativeToastNotification(
         "basic",
-        "@Ryo",
+        "Saved",
         { description: "Unsupported." },
         unsupportedApi
       )

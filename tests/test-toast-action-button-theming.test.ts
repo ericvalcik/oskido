@@ -57,7 +57,7 @@ describe("toast action button theming", () => {
     expect(block).not.toContain("color: black");
   });
 
-  test("Toaster follows ryOS dark mode instead of next-themes", () => {
+  test("Toaster follows the dark mode setting instead of next-themes", () => {
     expect(sonnerSource).toContain("useThemeFlags");
     expect(sonnerSource).toContain('theme={isDarkMode ? "dark" : "light"}');
     expect(sonnerSource).not.toContain("next-themes");

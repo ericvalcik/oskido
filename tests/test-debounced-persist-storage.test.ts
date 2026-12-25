@@ -1,7 +1,7 @@
 /**
  * Tests for the write-behind localStorage persist adapter.
  *
- * Large persisted slices (Files VFS, chat history, iPod library) used to be
+ * Large persisted slices (the file system) used to be
  * JSON.stringify'd and written synchronously on every mutation. The adapter
  * defers serialization to a debounce window while keeping read-your-writes
  * semantics and explicit flush/halt hooks for backup/restore/reset flows.

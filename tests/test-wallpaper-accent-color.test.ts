@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { getAccentCssVars } from "../src/themes/accents";
+import { completeCoverPalette } from "../src/hooks/useCoverPalette";
+import { ACCENT_CSS_VAR_NAMES, getAccentCssVars } from "../src/themes/accents";
 import {
   normalizeWallpaperAccentColor,
   resolveWallpaperAccentFromPalette,
@@ -137,8 +138,8 @@ describe("wallpaper accent color normalization", () => {
     const accent = normalizeWallpaperAccentColor("#1a237e");
     const [r, g, b] = hexToRgbTuple(accent);
     const expectedRgb = `rgba(${r}, ${g}, ${b},`;
-    const lightVars = getAccentCssVars("aqua", "wallpaper", false, accent);
-    const darkVars = getAccentCssVars("aqua", "wallpaper", true, accent);
+    const lightVars = getAccentCssVars("wallpaper", false, accent);
+    const darkVars = getAccentCssVars("wallpaper", true, accent);
 
     expect(hexToHsl(accent).l).toBeGreaterThan(0.52);
     expect(lightVars["--os-color-selection-bg"]).toStartWith(expectedRgb);
@@ -163,55 +164,49 @@ describe("wallpaper accent color normalization", () => {
   });
 });
 
-describe("assistant chat bubble accent tokens", () => {
-  test("default accent emits no assistant bubble overrides", () => {
-    expect(getAccentCssVars("aqua", "default", false)).toEqual({});
-    expect(getAccentCssVars("system7", "default", false)).toEqual({});
+describe("named accents", () => {
+  test("the default accent leaves the stylesheet alone", () => {
+    expect(getAccentCssVars("default", false)).toEqual({});
+    expect(getAccentCssVars("default", true)).toEqual({});
   });
 
-  test("named accent only shifts assistant bubble hue, keeping stock lightness", () => {
-    const purpleLight = getAccentCssVars("aqua", "purple", false);
-    const purpleDark = getAccentCssVars("aqua", "purple", true);
-    const blueLight = getAccentCssVars("aqua", "blue", false);
-
-    expect(purpleLight["--os-accent-assistant-bubble-text"]).toBeUndefined();
-    expect(purpleLight["--os-accent-assistant-bubble-bg"]).toStartWith("rgb(");
-    expect(purpleDark["--os-accent-assistant-bubble-bg"]).toStartWith("rgb(");
-
-    const rgbToHex = (value: string) => {
-      const match = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(value);
-      expect(match).not.toBeNull();
-      const [, r, g, b] = match!;
-      return `#${[r, g, b]
-        .map((n) => parseInt(n, 10).toString(16).padStart(2, "0"))
-        .join("")}`;
-    };
-
-    const purpleHex = rgbToHex(purpleLight["--os-accent-assistant-bubble-bg"]!);
-    const blueHex = rgbToHex(blueLight["--os-accent-assistant-bubble-bg"]!);
-    const purpleHsl = hexToHsl(purpleHex);
-    const blueHsl = hexToHsl(blueHex);
-    const refLightHsl = hexToHsl("#bfdbfe");
-
-    expect(hueDelta(hexToHsl("#8344c4").h, purpleHsl.h)).toBeLessThanOrEqual(12);
-    expect(Math.abs(purpleHsl.l - refLightHsl.l)).toBeLessThan(0.03);
-    expect(Math.abs(blueHsl.l - refLightHsl.l)).toBeLessThan(0.03);
+  test("the wallpaper accent waits for a sampled color", () => {
+    expect(getAccentCssVars("wallpaper", false, null)).toEqual({});
+    expect(getAccentCssVars("wallpaper", false, "not-a-color")).toEqual({});
   });
 
-  test("system7 accent includes assistant bubble background only", () => {
-    const vars = getAccentCssVars("system7", "green", false);
-    expect(vars["--os-accent-assistant-bubble-bg"]).toStartWith("rgb(");
-    expect(vars["--os-accent-assistant-bubble-text"]).toBeUndefined();
-  });
+  test("set selection and link colors derived from the swatch", () => {
+    const purple = getAccentCssVars("purple", false);
+    const purpleDark = getAccentCssVars("purple", true);
 
-  test("named accent sets link color derived from the accent swatch", () => {
-    const purple = getAccentCssVars("aqua", "purple", false);
-    const purpleDark = getAccentCssVars("aqua", "purple", true);
-    const system7Green = getAccentCssVars("system7", "green", false);
-
+    expect(purple["--os-accent-color"]).toBe("rgb(131, 68, 196)");
     expect(purple["--os-color-link"]).toStartWith("rgb(");
     expect(purpleDark["--os-color-link"]).toStartWith("rgb(");
-    expect(system7Green["--os-color-link"]).toStartWith("rgb(");
     expect(purple["--os-color-link"]).not.toBe(purpleDark["--os-color-link"]);
   });
+
+  test("light accents get dark selection text", () => {
+    expect(getAccentCssVars("yellow", false)["--os-color-selection-text"]).toBe(
+      "#1f1a00"
+    );
+    expect(getAccentCssVars("purple", false)["--os-color-selection-text"]).toBe(
+      "#ffffff"
+    );
+  });
+
+  test("every variable set is also listed for clearing", () => {
+    const cleared = new Set<string>(ACCENT_CSS_VAR_NAMES);
+    expect(
+      Object.keys(getAccentCssVars("green", true)).filter((n) => !cleared.has(n))
+    ).toEqual([]);
+  });
+});
+
+test("a black and white picture gets a full palette without made-up colors", () => {
+  for (const sampled of [["#000000", "#ffffff"], ["#000000"]]) {
+    const palette = completeCoverPalette(sampled);
+    expect(palette).toHaveLength(7);
+    expect(palette).toContain("#ffffff");
+    expect(palette).not.toContain("#9c2b2b");
+  }
 });

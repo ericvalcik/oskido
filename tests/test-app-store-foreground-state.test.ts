@@ -77,7 +77,7 @@ beforeEach(() => {
 describe("useAppStore foreground state", () => {
   test("focus changes preserve instance object identity", () => {
     const store = useAppStore.getState();
-    const firstId = store.createAppInstance("textedit");
+    const firstId = store.createAppInstance("image-viewer");
     const secondId = useAppStore.getState().createAppInstance("finder");
 
     useAppStore.getState().markInstanceAsLoaded(firstId);
@@ -101,15 +101,52 @@ describe("useAppStore foreground state", () => {
   });
 
   test("foreground helpers derive isForeground from foregroundInstanceId", () => {
-    const id = useAppStore.getState().createAppInstance("textedit");
+    const id = useAppStore.getState().createAppInstance("image-viewer");
     useAppStore.getState().markInstanceAsLoaded(id);
 
     const foreground = useAppStore.getState().getForegroundInstance();
-    const instances = useAppStore.getState().getInstancesByAppId("textedit");
+    const instances = useAppStore.getState().getInstancesByAppId("image-viewer");
 
     expect(foreground?.instanceId).toBe(id);
     expect(foreground?.isForeground).toBe(true);
     expect(instances).toHaveLength(1);
     expect(instances[0].isForeground).toBe(true);
+  });
+});
+
+describe("opening an app whose windows are all minimized", () => {
+  const minimize = (id: string) => {
+    useAppStore.getState().markInstanceAsLoaded(id);
+    useAppStore.getState().minimizeInstance(id);
+  };
+  const launch = (appId: "image-viewer" | "control-panels", data?: unknown) =>
+    useAppStore.getState().launchApp(appId, data);
+  const instance = (id: string) => useAppStore.getState().instances[id];
+
+  test("brings them back", () => {
+    const id = launch("image-viewer", { path: "/Images/a.png" });
+    minimize(id);
+    expect(launch("image-viewer")).toBe(id);
+    expect(instance(id).isMinimized).toBeFalsy();
+  });
+
+  test("another picture gets its own window and leaves the first alone", () => {
+    const first = launch("image-viewer", { path: "/Images/a.png" });
+    minimize(first);
+    const second = launch("image-viewer", { path: "/Images/b.png" });
+    expect(second).not.toBe(first);
+    expect(instance(first)).toMatchObject({
+      isMinimized: true,
+      initialData: { path: "/Images/a.png" },
+    });
+    expect(instance(second).initialData).toEqual({ path: "/Images/b.png" });
+  });
+
+  test("Control Panels has one window, which goes to the asked pane", () => {
+    const id = launch("control-panels");
+    minimize(id);
+    expect(launch("control-panels", { defaultTab: "sound" })).toBe(id);
+    expect(instance(id)).toMatchObject({ initialData: { defaultTab: "sound" } });
+    expect(instance(id).isMinimized).toBeFalsy();
   });
 });
