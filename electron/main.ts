@@ -1,31 +1,52 @@
 import {
   app,
   BrowserWindow,
-  components,
   dialog,
   ipcMain,
   Notification,
   session,
-  shell,
+  type IpcMainInvokeEvent,
   type WebContents,
 } from "electron";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { setupAutoUpdater } from "./updater";
+import {
+  BUNDLED_APP_URL,
+  handleAppProtocol,
+  isBundledAppUrl,
+  registerAppScheme,
+} from "./appProtocol";
+import { openExternalUrl } from "./externalLinks";
+import { APP_COPYRIGHT, APP_DISPLAY_NAME, APP_ID, APP_REPO_URL } from "./identity";
 import { buildApplicationMenu } from "./menu";
 
-const DEFAULT_APP_URL = "https://os.ryo.lu";
-const APP_URL = process.env.RYOS_ELECTRON_URL?.trim() || DEFAULT_APP_URL;
-const APP_DISPLAY_NAME = "ryOS";
-const APP_ID = "lu.ryo.os";
-const APP_COPYRIGHT = "Copyright (c) 2026 Ryo Lu";
-const MAX_NATIVE_OPEN_BYTES = 100 * 1024 * 1024;
+/**
+ * Vite dev server URL, set by `electron:dev`. Installed builds ignore it, so an
+ * environment variable can never point them at another site.
+ */
+const DEV_SERVER_URL = app.isPackaged
+  ? undefined
+  : process.env.RYOS_ELECTRON_URL?.trim() || undefined;
+const APP_URL = DEV_SERVER_URL ?? BUNDLED_APP_URL;
 
 let mainWindow: BrowserWindow | null = null;
 type ActiveNativeNotification = InstanceType<typeof Notification>;
 const activeNativeNotifications = new Set<ActiveNativeNotification>();
 
 app.setName(APP_DISPLAY_NAME);
+// Own data folder, separate from an installed ryOS. `--user-data-dir` still wins.
+if (!app.commandLine.hasSwitch("user-data-dir")) {
+  app.setPath("userData", path.join(app.getPath("appData"), APP_DISPLAY_NAME));
+}
+// One process per data folder: a second one could not open the locked storage
+// and would show an empty desktop that saves nothing. The lock follows userData.
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) {
+  app.quit();
+}
+registerAppScheme();
+// Stop Chromium's component updater from contacting Google.
+app.commandLine.appendSwitch("disable-component-update");
 if (process.platform === "win32") {
   app.setAppUserModelId(APP_ID);
 }
@@ -33,12 +54,6 @@ if (process.platform === "win32") {
 type NativeFileFilter = {
   name: string;
   extensions: string[];
-};
-
-type NativeOpenFileOptions = {
-  title?: string;
-  filters?: NativeFileFilter[];
-  multiSelections?: boolean;
 };
 
 type NativeSaveFileOptions = {
@@ -51,49 +66,29 @@ type NativeSaveFileOptions = {
 type NativeNotificationOptions = {
   title?: string;
   body?: string;
-  chatRoomId?: string | null;
 };
 
+/** Copying share links, and fullscreen mode. Nothing else is needed. */
 const ALLOWED_WEB_PERMISSIONS = new Set([
-  "clipboard-read",
   "clipboard-sanitized-write",
   "fullscreen",
-  "geolocation",
-  "keyboardLock",
-  "media",
-  "pointerLock",
 ]);
 
-function getAppOrigin(): string {
-  try {
-    return new URL(APP_URL).origin;
-  } catch {
-    return new URL(DEFAULT_APP_URL).origin;
-  }
-}
-
-function isInAppNavigation(url: string): boolean {
+function isAppUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
-    const appOrigin = getAppOrigin();
-    if (parsed.origin === appOrigin) {
-      return true;
-    }
-    return (
-      parsed.hostname === "localhost" ||
-      parsed.hostname === "127.0.0.1" ||
-      parsed.hostname.endsWith(".localhost")
-    );
+    return DEV_SERVER_URL
+      ? parsed.origin === new URL(DEV_SERVER_URL).origin
+      : isBundledAppUrl(parsed);
   } catch {
     return false;
   }
 }
 
-function isTrustedWebContents(contents: WebContents | null | undefined): boolean {
-  if (!contents || contents.isDestroyed()) {
-    return false;
-  }
-  return isInAppNavigation(contents.getURL()) || isBlankUrl(contents.getURL());
+/** Only the app's own top-level page may use the preload bridge. */
+function isTrustedSender(event: IpcMainInvokeEvent): boolean {
+  const frame = event.senderFrame;
+  return frame !== null && frame.parent === null && isAppUrl(frame.url);
 }
 
 function sanitizeNotificationText(
@@ -105,7 +100,7 @@ function sanitizeNotificationText(
   }
 
   const normalized = value
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -134,17 +129,6 @@ function sanitizeNotificationOptions(
   };
 }
 
-function getNotificationChatRoomId(
-  options: NativeNotificationOptions
-): string | null | undefined {
-  if (!("chatRoomId" in options)) {
-    return undefined;
-  }
-  return typeof options.chatRoomId === "string" || options.chatRoomId === null
-    ? options.chatRoomId
-    : undefined;
-}
-
 function canShowNativeNotifications(): boolean {
   return (
     typeof Notification.isSupported === "function" &&
@@ -158,7 +142,7 @@ function isMainWindowForeground(): boolean {
     return false;
   }
 
-  return win.isFocused() || app.isFocused();
+  return win.isFocused();
 }
 
 function focusMainWindow(): void {
@@ -179,8 +163,7 @@ function focusMainWindow(): void {
 }
 
 function showRetainedNativeNotification(
-  options: Electron.NotificationConstructorOptions,
-  onClick: () => void = focusMainWindow
+  options: Electron.NotificationConstructorOptions
 ): boolean {
   const notification = new Notification(options);
   activeNativeNotifications.add(notification);
@@ -190,7 +173,7 @@ function showRetainedNativeNotification(
   };
 
   notification.once("click", () => {
-    onClick();
+    focusMainWindow();
     releaseNotification();
   });
   notification.once("close", releaseNotification);
@@ -260,66 +243,30 @@ function bufferFromIpcData(data: unknown): Buffer {
 }
 
 /**
- * Apple sign-in domains used by MusicKit JS `authorize()` (Apple Music) and
- * Apple ID. These must open as real in-app popup windows — sending them to the
- * system browser via shell.openExternal severs the popup↔opener handshake and
- * leaves `authorize()` hanging. Covers nested redirects (auth → idmsa →
- * appleid) and 2FA child popups.
- */
-function isAppleAuthUrl(url: string): boolean {
-  try {
-    const { hostname } = new URL(url);
-    return hostname === "apple.com" || hostname.endsWith(".apple.com");
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Blank popups (`window.open("")` / about:blank) are opened by some auth flows
- * before they set the real location. Allow them in-app — any subsequent
- * navigation is still governed by this same policy via did-create-window.
- */
-function isBlankUrl(url: string): boolean {
-  return url === "" || url === "about:blank" || url.startsWith("about:blank#");
-}
-
-/**
- * Centralized navigation policy applied to the main window and any child
- * windows it spawns (e.g. the Apple Music auth popup, which may itself open
- * further Apple ID / 2FA popups). In-app and Apple-auth URLs open in-app;
- * everything else is handed off to the system browser.
+ * Keep every page on the app's own origin. Web and mail links open in the
+ * system browser; nothing opens a second Electron window.
  */
 function applyNavigationPolicy(contents: WebContents): void {
   contents.setWindowOpenHandler(({ url }) => {
-    if (isInAppNavigation(url) || isAppleAuthUrl(url) || isBlankUrl(url)) {
-      return {
-        action: "allow",
-        overrideBrowserWindowOptions: {
-          autoHideMenuBar: true,
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-          },
-        },
-      };
-    }
-    void shell.openExternal(url);
+    openExternalUrl(url);
     return { action: "deny" };
   });
 
-  contents.on("will-navigate", (event, url) => {
-    if (!isInAppNavigation(url) && !isAppleAuthUrl(url) && !isBlankUrl(url)) {
+  contents.on("will-navigate", (event) => {
+    if (!isAppUrl(event.url)) {
       event.preventDefault();
-      void shell.openExternal(url);
+      openExternalUrl(event.url);
     }
   });
 
-  // Apply the same policy to auth popups (and their nested popups) so the
-  // entire Apple sign-in chain stays in-app and external links still escape.
-  contents.on("did-create-window", (childWindow) => {
-    applyNavigationPolicy(childWindow.webContents);
+  contents.on("will-redirect", (event) => {
+    if (!isAppUrl(event.url)) {
+      event.preventDefault();
+    }
+  });
+
+  contents.on("will-attach-webview", (event) => {
+    event.preventDefault();
   });
 }
 
@@ -348,6 +295,8 @@ function createMainWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Chromium downloads spelling dictionaries on Windows and Linux.
+      spellcheck: false,
     },
   });
 
@@ -356,8 +305,6 @@ function createMainWindow(): BrowserWindow {
   });
 
   void win.loadURL(APP_URL);
-
-  applyNavigationPolicy(win.webContents);
 
   win.on("enter-full-screen", () => sendFullscreenState(win));
   win.on("leave-full-screen", () => sendFullscreenState(win));
@@ -373,17 +320,9 @@ function createMainWindow(): BrowserWindow {
 }
 
 function registerIpcHandlers(): void {
-  ipcMain.handle("ryos-desktop:get-app-version", () => {
-    return app.getVersion();
-  });
-
-  ipcMain.handle("ryos-desktop:can-show-notifications", (event) => {
-    return isTrustedWebContents(event.sender) && canShowNativeNotifications();
-  });
-
   ipcMain.handle("ryos-desktop:should-show-native-notification", (event) => {
     return (
-      isTrustedWebContents(event.sender) &&
+      isTrustedSender(event) &&
       canShowNativeNotifications() &&
       !isMainWindowForeground()
     );
@@ -392,7 +331,7 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     "ryos-desktop:show-notification",
     (event, options: NativeNotificationOptions = {}) => {
-      if (!isTrustedWebContents(event.sender)) {
+      if (!isTrustedSender(event)) {
         return { shown: false, reason: "untrusted" };
       }
       if (
@@ -410,21 +349,7 @@ function registerIpcHandlers(): void {
         return { shown: false, reason: "foreground" };
       }
 
-      const chatRoomId = getNotificationChatRoomId(options);
-      showRetainedNativeNotification(
-        notificationOptions,
-        chatRoomId !== undefined
-          ? () => {
-              focusMainWindow();
-              if (!event.sender.isDestroyed()) {
-                event.sender.send(
-                  "ryos-desktop:open-chat-room-from-notification",
-                  chatRoomId
-                );
-              }
-            }
-          : undefined
-      );
+      showRetainedNativeNotification(notificationOptions);
 
       return { shown: true };
     }
@@ -447,58 +372,9 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(
-    "ryos-desktop:open-file",
-    async (event, options: NativeOpenFileOptions = {}) => {
-      if (!isTrustedWebContents(event.sender)) {
-        return { canceled: true };
-      }
-
-      const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
-      const openOptions = {
-        title: typeof options.title === "string" ? options.title : undefined,
-        filters: sanitizeDialogFilters(options.filters),
-        properties: options.multiSelections
-          ? ["openFile", "multiSelections"]
-          : ["openFile"],
-      } satisfies Electron.OpenDialogOptions;
-      const result = win
-        ? await dialog.showOpenDialog(win, openOptions)
-        : await dialog.showOpenDialog(openOptions);
-
-      if (result.canceled || result.filePaths.length === 0) {
-        return { canceled: true };
-      }
-
-      const files = await Promise.all(
-        result.filePaths.map(async (filePath) => {
-          const stat = await fs.stat(filePath);
-          if (!stat.isFile()) {
-            throw new Error("Selected path is not a file");
-          }
-          if (stat.size > MAX_NATIVE_OPEN_BYTES) {
-            throw new Error("Selected file is too large");
-          }
-          const data = await fs.readFile(filePath);
-          return {
-            name: path.basename(filePath),
-            size: stat.size,
-            lastModified: stat.mtimeMs,
-            data: data.buffer.slice(
-              data.byteOffset,
-              data.byteOffset + data.byteLength
-            ),
-          };
-        })
-      );
-
-      return { canceled: false, files };
-    }
-  );
-
-  ipcMain.handle(
     "ryos-desktop:save-file",
     async (event, options: NativeSaveFileOptions) => {
-      if (!isTrustedWebContents(event.sender)) {
+      if (!isTrustedSender(event)) {
         return { canceled: true };
       }
 
@@ -531,47 +407,54 @@ function configureAppMetadata(): void {
     copyright: APP_COPYRIGHT,
     credits: "Ryo Lu",
     authors: ["Ryo Lu"],
-    website: DEFAULT_APP_URL,
+    website: APP_REPO_URL,
   });
 }
 
-async function ensureWidevineCdmReady(): Promise<void> {
-  try {
-    await components.whenReady();
-    console.log("[electron] Widevine CDM ready:", components.status());
-  } catch (err) {
-    console.error(
-      "[electron] Widevine CDM installation failed — Apple Music DRM playback may not work:",
-      err
-    );
+app.on("second-instance", () => {
+  if (mainWindow) {
+    focusMainWindow();
+  } else if (app.isReady()) {
+    createMainWindow();
   }
-}
+});
 
-app.whenReady().then(async () => {
+app.on("web-contents-created", (_event, contents) => {
+  applyNavigationPolicy(contents);
+});
+
+app.whenReady().then(() => {
+  if (!isFirstInstance) {
+    return;
+  }
+
   configureAppMetadata();
 
-  await ensureWidevineCdmReady();
-
+  handleAppProtocol(
+    session.defaultSession,
+    path.join(app.getAppPath(), "dist")
+  );
   registerIpcHandlers();
 
   session.defaultSession.setPermissionRequestHandler(
-    (webContents, permission, callback) => {
+    (_webContents, permission, callback, details) => {
       callback(
-        isTrustedWebContents(webContents) &&
+        details.isMainFrame &&
+          isAppUrl(details.requestingUrl) &&
           ALLOWED_WEB_PERMISSIONS.has(permission)
       );
     }
   );
 
   session.defaultSession.setPermissionCheckHandler(
-    (webContents, permission) =>
-      isTrustedWebContents(webContents) &&
+    (_webContents, permission, requestingOrigin, details) =>
+      details.isMainFrame &&
+      isAppUrl(requestingOrigin) &&
       ALLOWED_WEB_PERMISSIONS.has(permission)
   );
 
   createMainWindow();
 
-  setupAutoUpdater(() => mainWindow);
   buildApplicationMenu();
 
   app.on("activate", () => {

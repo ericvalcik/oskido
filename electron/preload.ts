@@ -15,14 +15,8 @@ contextBridge.exposeInMainWorld("ryosDesktop", {
   },
   toggleMaximize: () =>
     ipcRenderer.invoke("ryos-desktop:toggle-maximize") as Promise<void>,
-  openFile: (options?: unknown) =>
-    ipcRenderer.invoke("ryos-desktop:open-file", options) as Promise<unknown>,
   saveFile: (options: unknown) =>
     ipcRenderer.invoke("ryos-desktop:save-file", options) as Promise<unknown>,
-  getVersion: () =>
-    ipcRenderer.invoke("ryos-desktop:get-app-version") as Promise<string>,
-  canShowNotifications: () =>
-    ipcRenderer.invoke("ryos-desktop:can-show-notifications") as Promise<boolean>,
   shouldShowNativeNotification: () =>
     ipcRenderer.invoke(
       "ryos-desktop:should-show-native-notification"
@@ -32,33 +26,4 @@ contextBridge.exposeInMainWorld("ryosDesktop", {
       "ryos-desktop:show-notification",
       options
     ) as Promise<unknown>,
-  onOpenChatRoomFromNotification: (
-    callback: (roomId: string | null) => void
-  ) => {
-    const listener = (_event: IpcRendererEvent, roomId: unknown) => {
-      callback(typeof roomId === "string" ? roomId : null);
-    };
-    ipcRenderer.on("ryos-desktop:open-chat-room-from-notification", listener);
-    return () => {
-      ipcRenderer.removeListener(
-        "ryos-desktop:open-chat-room-from-notification",
-        listener
-      );
-    };
-  },
-  checkForUpdates: () =>
-    ipcRenderer.invoke("ryos-desktop:check-for-updates") as Promise<
-      string | null
-    >,
-  quitAndInstall: () =>
-    ipcRenderer.invoke("ryos-desktop:quit-and-install") as Promise<void>,
-  onUpdateStatus: (callback: (status: unknown) => void) => {
-    const listener = (_event: IpcRendererEvent, status: unknown) => {
-      callback(status);
-    };
-    ipcRenderer.on("ryos-desktop:update-status", listener);
-    return () => {
-      ipcRenderer.removeListener("ryos-desktop:update-status", listener);
-    };
-  },
 });
