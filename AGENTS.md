@@ -1,184 +1,62 @@
-## Cloud-specific instructions
+# oskido
 
-# ryOS Cloud Environment Guide
+A client-only desktop shell in the browser: Finder, Control Panels, Image Viewer, one theme (macOS Aqua). A fork of [ryOS](https://github.com/ryokun6/ryos) by Ryo Lu, AGPL-3.0. React 19, TypeScript, Vite 6, Tailwind 4, zustand, Bun; Electron for the desktop app.
 
-## Development Environment
-
-This project uses **Bun** as the package manager and runtime. Local API testing should use the standalone Bun server + Vite proxy, while production deployment can still target **Vercel**.
-
-### Package Manager
-
-- **Bun** is required (version 1.3.5+)
-- Use `bun install` to install dependencies
-- Use `bun run <script>` to run package.json scripts
-
-### Key Commands
+## Commands
 
 ```bash
-# Development
-bun run dev            # Start full stack (API + Vite with proxy) — the default
-bun run dev:vite       # Start Vite dev server only (frontend-only, no API)
-bun run dev:api        # Start standalone Bun API server only (port 3000)
-
-# Build & Production
-bun run build      # TypeScript compile + Vite build
-
-# Testing
-bun test           # Run all tests via bun:test (API tests require server running)
-bun run test:unit  # Unit/wiring tests only (no server needed)
-bun run test:api   # API integration tests only
+bun install
+bun run dev                  # http://localhost:5173
+bun run test                 # whole suite; plain `bun test` fails, files must be isolated
+bun test --isolate tests/test-image-viewer.test.ts
+bun run lint
+bun run build                # tsc -b && vite build
+bun run electron:typecheck
 ```
 
-### Running the Application
+Run test, lint, build and electron:typecheck before calling a change done. `.github/workflows/check.yml` runs the same four.
 
-For **full functionality** (default):
-```bash
-bun run dev
+## Rules
+
+- **No network.** No backend, analytics or third-party requests. The app only fetches its own static files.
+- **Visitors' data survives.** State lives in localStorage (`ryos:*`, `dock-storage`) and IndexedDB (`ryOS`). Those names, and `window.ryosDesktop`, still say ryOS on purpose: renaming them would lose saved files and settings. Changing the shape of a persisted store needs a version bump, a `migrate` and a test in `tests/test-store-migrations.test.ts`.
+- **All interface text is translated** into the 10 languages in `src/lib/locales/`.
+- The product is called "oskido". Say ryOS only when crediting the original.
+
+## Structure
+
+```
+src/
+  apps/base/           window lifecycle, app props, routes (/finder opens Finder)
+  apps/<app>/          one folder per app
+  components/layout/   desktop, Dock, menu bar, Spotlight, window frame
+  components/ui/       Aqua-styled primitives
+  config/              app registry
+  hooks/ utils/ lib/   shared code; i18n in lib/
+  stores/              zustand stores, most of them persisted
+  styles/themes/       Aqua CSS and tokens (light, dark, glass)
+electron/              main process, preload, oskido:// protocol
+public/data/filesystem.json   default files and folders
+scripts/               version, manifests, translations, Electron build
+tests/                 Bun tests; `dom.ts` for rendering, `fake-indexeddb.ts` for storage
 ```
 
-For **frontend-only** development (no API):
-```bash
-bun run dev:vite
-```
+**Files.** `useFilesStore` keeps the metadata by path; contents are in IndexedDB by uuid, in the object store that `getStoreForFile` picks from the path. Bundled pictures are fetched the first time they are opened. `openVfsFile` decides which app opens a file.
 
-For **API server only** (e.g. to run tests against):
-```bash
-bun run dev:api
-```
+**Generated files.** After changing icons run `bun run generate:icons`, after changing wallpapers `bun run generate:wallpapers`. `public/version.json` is written by every build.
 
-The frontend runs on port 5173 by default. The standalone API defaults to port 3000.
+## Adding an app
 
-## Environment Variables
+1. `src/config/appRegistryData.ts`: add the id to `appIds` and the name to `appNames`. Type errors then point at most of the other places.
+2. `src/apps/<id>/metadata.ts`: `appMetadata` and `helpItems`. Copy Image Viewer, the smallest app.
+3. `src/apps/<id>/components/<Name>AppComponent.tsx`: takes `AppProps<InitialData>` and returns an `AppWindowShell` with the menu bar and window. Keep state and handlers in `hooks/use<Name>Logic.ts`.
+4. `src/config/appRegistry.tsx`: a lazy component and a registry entry with `windowConfig`.
+5. `src/hooks/useTranslatedHelpItems.ts`: the help keys, in the order of `helpItems`.
+6. `src/lib/locales/*/translation.json`: `apps.<id>` with `name`, `menu` and `help`, in all 10 languages.
+7. An icon in `public/icons/default/`, then `bun run generate:icons`.
 
-The following environment variables are required for full functionality:
+If it can have several windows, add it to `MULTI_WINDOW_APP_IDS`, next to `appIds`. If it opens files, extend `openVfsFile`. New visitors get a desktop shortcut by themselves; pin it to the Dock in `useDockStore.ts`.
 
-### Required for Core Features
-- `REDIS_KV_REST_API_URL` - Upstash Redis REST API URL (for caching, chat rooms, authentication)
-- `REDIS_KV_REST_API_TOKEN` - Upstash Redis REST API token
+## Desktop app
 
-### Required for AI Features
-- AI provider API keys (at least one):
-  - OpenAI, Anthropic, or Google AI keys are configured via Vercel AI SDK
-
-### Required for Real-time Features
-- `PUSHER_APP_ID` - Pusher app ID (for chat rooms)
-- `PUSHER_KEY` - Pusher key
-- `PUSHER_SECRET` - Pusher secret
-- `PUSHER_CLUSTER` - Pusher cluster
-
-### Optional Features
-- `RESEND_API_KEY` - Resend API key enabling the account-recovery **email** channel (verify recovery email + email-delivered password-reset codes). **Required together with `RECOVERY_EMAIL_FROM`** — both must be set for the email channel to work. When either is unset, email recovery is unavailable and account recovery falls back to a linked Telegram account.
-- `RECOVERY_EMAIL_FROM` - `From` address for recovery emails (e.g. `ryOS <noreply@os.ryo.lu>`). **Required together with `RESEND_API_KEY`** for the email channel to activate.
-- `ELEVENLABS_API_KEY` - ElevenLabs API (for text-to-speech)
-- `YOUTUBE_API_KEY` - YouTube Data API (for video metadata)
-- `YOUTUBE_API_KEY_2` - YouTube Data API fallback key
-- `OPENAI_API_KEY` - OpenAI API (for audio transcription)
-- `MAPKIT_TEAM_ID` / `MAPKIT_KEY_ID` / `MAPKIT_PRIVATE_KEY` / `MAPKIT_ORIGIN` - Apple MapKit (powers the Maps app + the AI's `mapsSearchPlaces` tool via the Apple Maps Server API)
-- `MUSICKIT_TEAM_ID` / `MUSICKIT_KEY_ID` / `MUSICKIT_PRIVATE_KEY` / `MUSICKIT_ORIGIN` - MusicKit JS v3 (Apple Music) used by the iPod's "Apple Music" library mode. Reuse the same `.p8` key as MapKit if both services are enabled on the key — the signer falls back to `MAPKIT_TEAM_ID` / `MAPKIT_KEY_ID` / `MAPKIT_PRIVATE_KEY` when the `MUSICKIT_*` variants are unset.
-- `IP_GEOLOCATION_URL_TEMPLATE` - Optional override for the IP-geolocation provider used as a fallback when Vercel's `geolocation()` returns nothing (defaults to `https://ipwho.is/{ip}`). Use this on Coolify / Docker / plain Bun deploys, or to switch to a paid provider. Use `{ip}` as the placeholder.
-- `IP_GEOLOCATION_DISABLED` - Set to `1`/`true` to disable the IP-geolocation fallback entirely (no outbound calls).
-
-### Non-Vercel Deployment Hardening
-
-These knobs only matter when the API is **not** running on Vercel (i.e. Coolify, Docker, plain Bun). On Vercel, the platform-managed `X-Vercel-Forwarded-For` is trusted automatically and these are unused.
-
-- `TRUSTED_PROXY_COUNT` - Number of trusted reverse-proxy hops in front of the API. **Defaults to `0`**, meaning client-supplied `X-Forwarded-For` / `X-Real-IP` are NOT trusted (the standalone Bun server's socket peer IP is used instead). Set to `1` if you have one trusted reverse proxy (nginx, Caddy, Render's edge, Fly.io's edge, etc.) injecting the client IP into the right-most XFF entry; set to `2`+ for chained proxies. Tests (`bun run dev:api`) export `TRUSTED_PROXY_COUNT=1` because integration tests use spoofed XFF to exercise per-IP rate limits.
-- `AUTH_COOKIE_SECURE` - Force the `Secure` flag on/off for the auth cookie. Set to `1`/`true` on any HTTPS-fronted self-hosted deployment if auto-detection is wrong. Auto-detection enables `Secure` whenever `APP_PUBLIC_ORIGIN` starts with `https://` or the runtime env is `production`/`preview`.
-
-### Localization / Scripts
-- `GOOGLE_GENERATIVE_AI_API_KEY` - Google Generative AI (for machine translation of locale files)
-
-**Note:** The application will run with limited functionality without these environment variables. API endpoints requiring these services will fail gracefully.
-
-### Using `.env.local`
-
-The project includes a `.env.local` file with all required keys pre-configured. Scripts that need API keys (e.g. `scripts/machine-translate.ts`) do **not** auto-load `.env.local`. Export the key before running:
-
-```bash
-export GOOGLE_GENERATIVE_AI_API_KEY="$(grep GOOGLE_GENERATIVE_AI_API_KEY .env.local | cut -d'"' -f2)"
-bun run scripts/machine-translate.ts
-```
-
-## Project Structure
-
-- `api/` - Node-style API route handlers (Vercel-compatible, also used by standalone Bun server)
-- `src/apps/` - Individual application modules (Finder, TextEdit, Chats, etc.)
-- `public/` - Static assets (fonts, icons, wallpapers, sounds)
-- `scripts/` - Build and maintenance scripts
-
-## Testing
-
-Tests use **Bun's native test runner** (`bun:test`). Test files live in `tests/` and use the `.test.ts` extension.
-
-### Running Tests
-
-```bash
-# Run all tests (unit + API integration — requires API server running)
-bun test
-
-# Run only unit/wiring tests (no server required)
-bun test tests/test-chat-notification-logic.test.ts tests/test-pusher-client-refcount.test.ts
-
-# Run a single suite
-bun test tests/test-admin.test.ts
-
-# Run API integration tests only (requires server)
-bun run test:api
-```
-
-### Targeted Suite Commands (package.json)
-
-| Command | What it runs |
-|---------|-------------|
-| `bun run test` | All tests (`bun test`) |
-| `bun run test:api` | All API integration suites |
-| `bun run test:unit` | All unit/wiring suites |
-| `bun run test:new-api` | Auth, rooms, messages, presence |
-| `bun run test:admin` | Admin endpoint |
-| `bun run test:song` | Songs endpoints |
-| `bun run test:ai` | AI endpoints (chat, applet-ai, ie-generate, ryo-reply) |
-| `bun run test:media` | audio-transcribe, youtube-search |
-| `bun run test:chat-wiring` | All chat wiring suites |
-| `bun run test:pusher-regression` | All Pusher-related suites |
-| `bun run test:chat-regression` | Chat + Pusher regression suites |
-
-### API Integration Tests
-
-API integration tests require the standalone API server to be running:
-
-```bash
-# Terminal 1
-bun run dev:api
-
-# Terminal 2
-bun test                    # all tests
-bun run test:api            # API integration only
-bun test tests/test-admin.test.ts  # single suite
-```
-
-### Writing Tests
-
-Tests use `describe`/`test`/`expect` from `bun:test`. Shared HTTP helpers are in `tests/test-utils.ts`:
-
-- `fetchWithOrigin(url, opts)` — adds `Origin: http://localhost:3000`
-- `fetchWithAuth(url, username, token, opts)` — adds Origin + Authorization + X-Username
-- `makeRateLimitBypassHeaders()` — random IP to avoid rate limits in tests
-- `ensureUserAuth(username, password)` — register-or-login, returns token
-
-### Manual Testing Guidelines
-
-- **Skip computer use / GUI-driven testing** unless the user explicitly requests it
-- When demoing UI changes or visual verification, prefer screenshots over video walkthroughs
-- Only create video walkthroughs when the user explicitly asks for a video
-- Do **not** run `bun run build` for self-verification in local Cursor sessions unless the user explicitly asks. Running `bun run build` is okay when operating on a cloud agent / cloud environment.
-- For API testing, use `bun run dev` (full stack) or `bun run dev:api` + `bun run dev:vite` separately
-- Only use the `computerUse` subagent for manual browser testing when the user specifically asks for visual verification or UI testing
-
-## Important Notes
-
-- **Linter warnings**: The codebase has pre-existing linter warnings for unused variables. These are not blockers.
-- **Linting**: `bun run lint` may still report pre-existing issues unrelated to your change. Check the current output before treating a lint failure as a regression.
-- **API endpoints**: API routes are Node-style handlers under `api/` and require Redis for caching/storage.
-- **Build process**: The build generates service worker files (`sw.js`, `workbox-*.js`) which are copied to `.vercel/output/static/`.
-- **Vercel CLI**: Installed globally, but optional for local testing now that standalone Bun API is available.
-- **Port conflicts**: If port 3000 is occupied, set `API_PORT=<port>` for `bun run dev:api` and adjust proxy target accordingly.
+`electron/main.ts` serves the build from `oskido://app/`. Don't change that scheme or host, or the `appId`: saved data is tied to them. Web and mail links open outside through `externalLinks.ts`. Nothing publishes or updates by itself. Electron needs a display, and signing needs Apple credentials, so test packaging on a real machine.
