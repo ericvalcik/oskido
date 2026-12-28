@@ -18,6 +18,14 @@ globalThis.fetch = Object.assign(
   { preconnect: () => {} }
 );
 
+// Browsers mark `finished` as handled when an animation is canceled; happy-dom
+// reports it as an unhandled rejection.
+const cancelAnimation = Animation.prototype.cancel;
+Animation.prototype.cancel = function (this: Animation) {
+  this.finished.catch(() => {});
+  cancelAnimation.call(this);
+};
+
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 
